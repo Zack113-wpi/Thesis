@@ -1,0 +1,14 @@
+# secrets
+.env
+
+# run outputs (SQLite stores are rebuilt from inputs; reports/ is committed)
+*.db
+*.db-journal
+data/db/
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv/

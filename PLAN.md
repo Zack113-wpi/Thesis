@@ -1,0 +1,459 @@
+# PLAN: expertise capture + tutor system
+
+Status: **draft for your review** (2026-11-30). No code has been written yet.
+Deadline: 2027-05-01.
+
+---
+
+## 0. Where the repo stands
+
+- The repo had one file, `API key`, holding an `OPENAI_API_KEY=sk-…` line, committed to `main` of a **public** repo. There is no capture-agent code, so **C1–C7 are all missing** and there is nothing to keep or migrate.
+- Because the schema has `raw_value` from day one, the C7 `raw_value` migration isn't needed. C7 will say so rather than ship an empty migration.
+- On this branch I deleted `API key` and added `.gitignore` (ignores `.env` and the databases) and `.env.example`. **The key is still in `main`'s history, so it has to be revoked.** Deleting the file doesn't make it safe.
+
+---
+
+## 1. Principles carried into the code
+
+- **LLM agents propose; code validates, decides and writes.** Each store has exactly one writer: `capture/merge.py` writes capture records, and `tutor/learner_merge.py` writes learner state. Policy and gate are pure code.
+- **Boundary:** the tutor reads capture data only through `capture/retrieval.py`, which opens `capture.db` read-only (`mode=ro`). A test fails if any `tutor/` module imports another `capture/` module or opens `capture.db` itself.
+- **Your vocabulary is fixed in one place per half.** Item types, relation types, sources, statuses, gap rules, move types, change types, policy rules and hint levels are each an `Enum` in `capture/schema.py` or `tutor/schema.py`. All numbers live in `config/*.yaml`.
+- **No blank fields.** Pydantic models have no optional fields. Defaults are explicit (`"unknown"`, `"unstated"`, `"none"`, `"n/a"`, `[]`).
+- **Everything is reconstructable** from `llm_calls` plus `merge_log` (capture) or `policy_decisions` / `learner_state_log` (tutor). That is what the thesis analysis runs on.
+
+---
+
+## 2. Layout
+
+```
+pyproject.toml          deps + console scripts `capture` and `tutor`
+.env.example            OPENAI_API_KEY=
+PLAN.md  RETRIEVAL.md
+config/
+  models.yaml           per-agent base_url / model / api_key_env / structured mode; embedding model; prices
+  capture.yaml          capture thresholds and counts
+  tutor.yaml            tutor thresholds, counts, fading rules
+core/
+  config.py             load + validate YAML into Pydantic settings
+  llm.py                LLMClient: prompt file → call → validate → retry once → log
+  embeddings.py         Embedder + cosine top-k (numpy)
+  db.py                 sqlite connect, schema creation, append-only triggers
+  calllog.py            shared llm_calls table + writer
+  prompts.py            load prompts/<half>/<agent>.md, $-templating, prompt hash
+  render.py             numbered readable text for records / released items
+  costs.py              token and cost totals from llm_calls
+capture/
+  schema.py             Record, Relation, CandidateRecord, Gap, Question, enums
+  store.py              SQL for inputs / records / relations / status / logs
+  merge.py              validation, IDs, relations, sequence placement, similarity flags
+  extractor.py  summarizer.py
+  supervisor.py         context builders, gap rules, gap state
+  specialists/          turning_points.py  question_writer.py  case_linker.py
+  pipeline.py           ingest / questions / answer / link orchestration
+  retrieval.py          read-only API for the tutor
+  harness.py            C6 synthetic-expert harness
+  cli.py
+tutor/
+  schema.py             enums, novice records, learner state, classifier output
+  lesson.py             lesson-script schema + structural checks
+  compiler.py  classifier.py  handler.py  learner_merge.py  ledger.py
+  summarizer.py  memory.py  policy.py  gate.py  responder.py  leak.py
+  sequencer.py  session.py (turn loop)  sim.py (simulated novices)  cli.py
+prompts/capture/*.md  prompts/tutor/*.md
+data/
+  inputs/               expert documents and transcripts
+  cases/                synthetic cases, hidden full stories, fixtures
+  lessons/              lesson JSON (one per case)
+  db/                   capture.db, tutor.db (gitignored)
+reports/                harness and simulation reports (committed)
+tests/                  unit tests; fakes.py (FakeLLM, FakeEmbedder); live tests marked
+```
+
+---
+
+## 3. Libraries
+
+| Library | Use |
+| --- | --- |
+| `openai` | Client for OpenAI and any OpenAI-compatible host (Chat Completions API, the common denominator). |
+| `pydantic` v2 | Schemas, validation, JSON Schema for structured outputs. |
+| `python-dotenv` | Loads `.env`. |
+| `PyYAML` | Config. |
+| `numpy` | Embedding storage and cosine similarity. |
+| `typer` | CLI subcommands (`capture ingest …`, `tutor lesson approve …`). |
+| `pytest` | Tests. |
+
+`sqlite3` comes from the standard library. No ORM, no vector database and no agent framework. Install with `pip install -e ".[dev]"`.
+
+---
+
+## 4. Core
+
+### LLM client (`core/llm.py`)
+- `client.call(agent, output_model, variables, context_ids) -> parsed | None`. It loads `prompts/<half>/<agent>.md`, fills `$placeholders`, looks up the agent in `models.yaml`, calls the model and validates the result with the agent's Pydantic model.
+- **Structured outputs:** per agent, `structured_mode: json_schema` (strict schema, for OpenAI) or `json_object` (schema text added to the prompt, for hosts without schema support). Either way, code validates with Pydantic.
+- **On failure:** after a validation error, retry once with the error appended. If that also fails, log it and return `None`, and the caller skips or falls back as specified for that component.
+- **`llm_calls` row for every attempt:** call_id, agent, model, base_url, prompt_file, prompt_sha, messages (JSON), raw_output, parsed_output, status (`ok` / `invalid` / `api_error`), error, attempt, input_tokens, output_tokens, latency_ms, timestamp, plus case_id or session_id and turn. Embedding calls are logged too, so cost totals are complete.
+- **Keys:** read with `os.environ[api_key_env]` at call time and never stored on an object that gets logged or printed. A test checks that no logged row contains the key.
+
+### Embeddings
+`embed(texts)` uses the model from `models.yaml`. Vectors are stored as float32 BLOBs next to the record, tagged with the model name. `top_k(query, matrix, k)` is plain numpy cosine.
+
+### Prompts
+Each agent has one file, `prompts/<half>/<agent>.md`, with a `## system` section and a `## user` section. Placeholders use `$name` (Python `string.Template`), so JSON braces in examples are safe. The file's hash is logged with each call, which ties every output to the exact prompt version.
+
+### Rendering (`core/render.py`)
+```
+7. [R12 · hypothesis · expert_testimony · confidence: high · active] Shaft misalignment at coupling.
+8. [R13 · observation · documented · confidence: medium · active] Vibration rose at the drive end. (raw: 0.8 mm/s → 2.4 mm/s over 3 h)
+```
+The record ID is included so LLM outputs can point at records. The tutor gate uses the same renderer, with released-item IDs.
+
+### Test doubles
+- `FakeLLM` returns scripted outputs per agent and logs to `llm_calls` like the real client.
+- `FakeEmbedder` hashes words into vectors, so near-identical text scores high.
+- Every unit test runs offline at zero cost. Tests that call the API are marked `live` and skipped when no key is present.
+
+---
+
+## 5. Capture design details
+
+### Tables (`capture.db`)
+| Table | Contents |
+| --- | --- |
+| `inputs` | input_id, case_id, kind (`document` / `transcript` / `answer` / `agent_proposal`), text, source_path, question_id (`"none"` unless an answer), created_time |
+| `records` | All record-schema fields except status and relations. **Immutable:** SQLite triggers reject UPDATE and DELETE. |
+| `relations` | relation_id, source_record_id, type, target_id, target_kind (`record` / `question`), note, input_id, created_time |
+| `status_events` | record_id, status, reason, input_id, created_time. A record's current status is its latest event. |
+| `merge_log` | input_id, record_id, decision, details (JSON), created_time |
+| `summaries` | case_id, version, text, llm_call_id, created_time |
+| `gaps`, `gap_events` | gap_id, case_id, rule, record_ids, description, fingerprint, state; every state change logged |
+| `questions` | question_id, case_id, gap_id, round, rank, text, answered_input_id |
+| `vague_flags` | record_id, reason, round (from the question writer) |
+| `proposals` | Specialist outputs (TP rationale, linker reasons) with llm_call_id and what Merge did with each |
+| `llm_calls` | Shared format (§4) |
+
+- **Status in an append-only store.** The spec needs status to change (to `disputed`, or when a record is confirmed) while records are append-only. Record rows stay immutable, and status lives in the append-only `status_events` table. "Show" and retrieval join the latest status. Nothing is ever overwritten, and the full status history can be queried.
+- **IDs:** `R<n>` for records, `I<n>` inputs, `G<n>` gaps, `Q<n>` questions. They are global across cases, so cross-case relations need no prefixes.
+
+### Extractor I/O
+- **In:** the input text, its kind, and the case summary (or "New case, no summary yet"). For an answer, it also gets the question asked and the gap's rendered records.
+- **Out:** `{records: [CandidateRecord]}`. A candidate has every schema field Merge doesn't assign, plus a `temp_id` (`c1`, `c2`, …) so that records in the same batch can relate to each other.
+- **Linking to existing records:** a relation target may be a `temp_id` or an existing record ID. The summarizer cites record IDs inline (`[R12]`), so the extractor can link to earlier records.
+- **Long inputs** are split at paragraph boundaries into chunks of at most `max_input_chars` and processed in order.
+
+### Merge, per input
+1. **Validate** each candidate: enums, no blanks, `raw_value` rules (an observation needs a value or `"none"`; other types get `"n/a"`), and TP fields (required for `turning_point`, `"n/a"` otherwise). Rejections are logged.
+2. **Assign** `record_id`, `recorded_time` and the embedding.
+3. **Resolve relations.** temp_ids become new IDs. A relation to an unknown target is dropped and logged. For an answer, an `answers` relation to the question is added automatically.
+4. **Place in sequence** (float positions, no renumbering):
+   - ISO-parseable `event_time`: after the last record with an earlier or equal time, before the first later one.
+   - Answer records with unknown time: next to the gap's target record, in input order (see Q2).
+   - Turning point from the detector: right after its trigger cue.
+   - Otherwise: after the last record (input order).
+   - Free-text times ("after the restart") are kept as text but not used for sorting.
+   - Every placement is logged.
+5. **Similarity check.** Cosine similarity is computed against records of the same item type in the same case. At or above `duplicate_threshold`, the record is marked `disputed` and the pair is logged (see Q1). Nothing is deleted.
+6. **Write** in one transaction, then run the summarizer for that case.
+
+### Gap rules
+As specified. Two interpretations need your confirmation (Q4, Q5). A gap is identified by a fingerprint of its rule plus its record IDs, so re-running the rules never duplicates gaps or re-asks answered ones.
+
+### Specialist contexts (Supervisor: filters by item type and order only)
+| Specialist | Context |
+| --- | --- |
+| Turning-point detector | Case summary; hypotheses, decisions, cues, actions, observations and evidence in sequence order |
+| Question writer | Open gaps; records within ±`question_context_window` positions of each gap's records; summary |
+| Case linker | This case's turning points; turning points of the top-k other cases by summary-embedding similarity |
+
+Merge validates their proposals:
+- A turning point's trigger must be a cue in the same case.
+- A question's gap ID must be an open gap. Questions with unknown gaps are dropped, and anything past 5 is cut.
+- A linker relation must point to a turning point in another case and give a non-empty reason.
+
+### Retrieval
+The specified functions, plus `get_records(record_ids)`: the tutor needs held-back records' text at reveal time and for the leak checker. Functions return Pydantic models over a read-only connection.
+
+---
+
+## 6. Tutor design details
+
+### Tables (`tutor.db`)
+`sessions`, `turns`, `novice_records`, `novice_relations`, `novice_status_events`, `learner_state` (current snapshot) + `learner_state_log`, `policy_decisions`, `ledger_items`, `summaries`, `leak_checks`, `unmatched_requests`, `tp_outcomes`, `embedding_cache`, `llm_calls`.
+
+### Turn loop (`tutor/session.py`)
+```
+classify → handle check request → learner_merge → ledger → (summarize every N / on stage change)
+→ policy.decide → gate.build_context → responder → leak check (regenerate once → template) → store turn
+```
+Each step is a plain function, and `session.py` only wires them together. T2 tests can therefore call merge, ledger, policy and gate directly with scripted classifier outputs.
+
+### Moves (what the responder is asked to phrase)
+- **Coach mode:** `brief`, `prompt_frame`, `prompt_commit`, `probe`, `deflect_probe`, `check_result`, `check_menu`, `not_recorded`, `hint(level)`, `survival_prompt`, `reveal`, `reflect_prompt`, `close`, `end`, `redirect`.
+- **Modeling mode** adds `model_step`; **assessment mode** adds `ack`.
+
+### Policy rule table (coach mode; first match wins; counts from `tutor.yaml`)
+This formalizes the spec's rules. The order and the phase conditions are my reading, so please check them.
+
+| ID | When | Move | State change |
+| --- | --- | --- | --- |
+| P00 | phase = close and the novice has replied | `end` | Novice's summary stored as a reflection |
+| P01 | Session start, or a new stage starts | `brief` (stage 1: brief items + check-name menu; later stages: `released_at_start`) | phase → frame |
+| P02 | move = off_task | `redirect` | None; not counted as unproductive |
+| P03 | Trigger check requested and committed | `check_result` + `survival_prompt` | trigger_seen; phase → survival |
+| P04 | Check requested, phase = frame, not committed | `prompt_commit` (check noted; result released after the commit) | See Q11 |
+| P05 | Check requested (any other) | `check_result` / `check_menu` / `not_recorded` | Ledger; phase frame → investigate if committed |
+| P06 | move = ask_answer, not committed | `prompt_commit` | — |
+| P07 | phase = survival, survival answered and committed this phase | `reveal` | hint → 4; TP outcome computed; phase → reflect |
+| P08 | phase = survival | `survival_prompt` (re-asks; asks for a commitment) | — |
+| P09 | phase = reflect, reflection given | Next stage (via P01) or `close` | stage + 1, or phase → close |
+| P10 | phase = reflect | `reflect_prompt` | — |
+| P11 | phase = frame, not committed | `prompt_frame` (asks for whichever of problem, explanation or first check is missing) | No hints before commit (Q15) |
+| P12 | phase = frame, committed this turn | `probe` ("What will you check first?") | phase → investigate |
+| P13 | ask_help or ask_answer, committed, phase = investigate | `hint`, level + 1 (max 3) | Level 3 releases the trigger check → phase → survival |
+| P14 | unproductive_count ≥ `probes_before_hint` | `hint`, level + 1 | Count reset |
+| P15 | investigate_turns ≥ `turns_before_ladder`, trigger not seen, level 0 | `hint` level 1, aimed at the trigger check | — |
+| P16 | move = question | `deflect_probe` | Ledger: deflected question opens |
+| P17 | Otherwise | `probe` (level 0) | — |
+
+- **Unproductive turn** (as in the spec): no newly cited released item, no new hypothesis, no revision and no check request.
+- **Assessment mode** keeps P00–P03, P05, P08 and P11 without coaching, and uses `ack` for everything else. Passing survival moves straight to the next stage. After the last stage comes one combined reveal, then close.
+- **Modeling mode:** each novice turn advances `model_step`. Questions are answered only from what has been shown so far.
+- **Fading** sets the starting hint level and `probes_before_hint` from the learner's last 2 sessions (Q13).
+
+### Learner-state merge: classifier changes → novice records
+| change_type | Record written | Relations / status | Ledger |
+| --- | --- | --- | --- |
+| new_hypothesis | hypothesis | — | Opens untested hypothesis |
+| revise_hypothesis | hypothesis | `revises` target; target → revised | Closes contradictions on target |
+| drop_hypothesis | (none) | Target → dropped (status event tied to the turn) | Closes target's open items |
+| check_request | check_request | `tests` target, if given | Opens check request; closes untested hypothesis |
+| (code) handler result | check_result | `answers` the request; linked to matching open predictions | Closes check request and prediction |
+| prediction | prediction | `tests` target, if given | Opens prediction |
+| evidence_cited | evidence_cited | `supports` target (Q9) | Closes untested hypothesis |
+| commitment | commitment | `supports` target, if given | Sets the committed flag |
+| question / reflection | question / reflection | — | (A deflected question opens when policy deflects) |
+
+- Relations to IDs that don't exist are rejected and logged.
+- A **contradiction** is flagged when a new record supports or tests a hypothesis the novice already dropped or revised.
+
+### Disclosure gate
+- **Always in the responder context:** the move and its parameters, released items and check results (numbered, with source, confidence and status), the memory view, and the current hint text.
+- **Only for `reveal` (and `model_step`, Q14):** that stage's held-back records (via `retrieval.get_records`), the expert's check sequence and the novice's full frame history.
+- **Never:** the rubric, later stages' content, or key terms.
+- **Test:** for every non-reveal move in every phase of the mock lesson, no held-back record text and no key term appears in the context string.
+
+### Leak checker
+- Runs before the stage's reveal. The draft is split into sentences and each is compared by embedding similarity with the held-back records of the current and later stages, and with the key terms.
+- A hit doesn't count if the same idea or term is already in the novice's own messages, the released items or the current hint text. Without this, the tutor could never repeat the novice's own hypothesis back to them.
+- Over the threshold: regenerate once with a note about what leaked, then fall back to a template. Every check is logged.
+- Classifier `content` fields get the same check. Fallback: store the novice's exact words.
+- An optional cheap-LLM judge is off by default.
+
+---
+
+## 7. Config parameters (starting values; all editable)
+
+- **`capture.yaml`:**
+
+  | Parameter | Start value |
+  | --- | --- |
+  | `duplicate_threshold` | 0.92 |
+  | `max_questions_per_round` | 5 |
+  | `question_context_window` | 3 |
+  | `linker_top_k` | 3 |
+  | `summary_max_words` | 250 |
+  | `max_input_chars` | 12000 |
+  | `validation_retries` | 1 |
+
+- **`tutor.yaml`:**
+
+  | Parameter | Start value |
+  | --- | --- |
+  | `request_match_threshold` | 0.80 |
+  | `menu_margin` | 0.05 |
+  | `probes_before_hint` | 2 |
+  | `turns_before_ladder` | 6 |
+  | `summarize_every_n_turns` | 4 |
+  | `raw_turns_in_memory` | 3 |
+  | `leak_threshold` | 0.85 |
+  | `fading_window_sessions` | 2 |
+  | `sim_max_turns` | 40 |
+  | `leak_llm_judge` | false |
+
+  The fading rules from Q13 also go here.
+- **`models.yaml`:** a per-agent block with `base_url`, `model`, `api_key_env`, `structured_mode` and extra params; the embedding model; and a price table (USD per 1M tokens) for cost reports.
+
+---
+
+## 8. Milestones and acceptance checks
+
+Build order: C1 → C7, then T1 → T8. I stop after each milestone with test results. T1 and T2 can move earlier if you want tutor results sooner.
+
+### Capture
+
+**C1. Storage and Merge (no LLM).** Offline pytest, done when:
+- A valid candidate is stored with record_id, recorded_time, sequence and embedding, and reads back unchanged.
+- A blank field, a bad enum or an observation with no raw_value is rejected, with a `merge_log` row naming the input.
+- UPDATE or DELETE on `records` raises an error (append-only trigger).
+- A relation to a missing target is dropped and logged while the record is kept. temp_id relations resolve.
+- Sequence placement works:
+  - ISO times are ordered by time; unknown times follow input order.
+  - Answer records land next to the gap's target.
+  - 20 nested insertions keep strict order without renumbering.
+- A near-duplicate becomes `disputed` through `status_events`, with the pair logged and nothing deleted. `revises` keeps both records.
+
+**C2. LLM client, Extractor, Summarizer.** Done when:
+- *Offline (FakeLLM):*
+  - Valid output is parsed.
+  - Invalid output gets one retry, then a skip, and both attempts are in `llm_calls`.
+  - `json_object` mode validates the same way.
+  - No key appears in any log row.
+- *Live (one run, a few cents):*
+  - `capture ingest data/inputs/sample_document.md --case demo --kind document` stores records.
+  - Every observation whose text gives a reading has `raw_value` filled. I'll list them for you to check.
+  - Summary v1 is ≤ ~250 words, and a second input produces v2.
+  - Tokens and cost are printed.
+
+**C3. Supervisor.** Done when:
+- All seven gap rules have positive and negative tests on hand-built cases.
+- Gap state goes open → asked → answered, and re-running never duplicates or re-opens a gap.
+- Context builders return only the specified item types, in sequence order.
+- Rendering matches the format in §4.
+
+**C4. Specialists.** Done when:
+- *Offline:*
+  - Turning-point proposals are stored as `agent_inferred` / `needs_confirmation` with their rationale, and a bad trigger is rejected and logged.
+  - The question writer returns at most 5 ranked questions with valid gap IDs, and vague-record flags are stored.
+  - The linker returns only cross-case relations with reasons.
+- *Live:* one run on the demo case, with proposals shown to you.
+
+**C5. Question loop and CLI.** Done when:
+- All 8 `capture` commands work.
+- A test takes a missing_cue gap through question and answer with a cue, after which the gap is `answered` and the rule no longer fires.
+- `capture trace` shows input → extractor call → merge decisions.
+
+**C6. Capture harness.** Done when:
+- These files exist under `data/cases/<scenario>/`:
+  - `first_pass.md`: the account that leaves things out.
+  - `full_story.yaml`: hidden cues, alternatives and turning points, each with a scripted answer passage.
+  - `answer_key.yaml`
+- A synthetic expert answers each question with the scripted passage closest to it by embedding. With no match, it says "I don't recall that." It never role-plays, so it can't invent facts.
+- Three rounds run, and `reports/c6_<date>.md` lists each hidden item as recovered or not, per round. A match above the similarity threshold counts as recovered and is listed for your manual check. The report also gives questions asked, tokens and cost.
+
+**C7. Retrieval.** Done when:
+- The specified functions plus `get_records` exist, with `RETRIEVAL.md`.
+- They are tested on the C6 case.
+- Writes through the retrieval connection fail, and the import-boundary test passes.
+
+### Tutor
+
+**T1. Lesson format + one mock lesson.** Done when:
+- `tutor/lesson.py` holds the Pydantic schema.
+- A fixture case is loaded into `capture.db` through Merge, so lesson record IDs are real and readable through retrieval.
+- A 2–3-stage lesson exists in `data/lessons/`.
+- Structural checks pass: exactly one trigger check per stage, every referenced ID exists, and no key term appears in released text.
+- Deliberately broken copies fail each check.
+
+**T2. Code core (no LLM).** Done when tests with scripted classifier outputs cover:
+- Moves and rule IDs over a scripted session.
+- Hint escalation:
+  - Two unproductive turns, or a help request on a committed frame, moves the hint up one level.
+  - The 6-turn ladder starts.
+  - No level is skipped, except jumping to the reveal once survival is answered.
+- Handler replies and `unmatched_requests`: "not recorded" with a row logged, and a menu on close matches.
+- Ledger open/close for all 5 item kinds.
+- Contradiction flags.
+- ask_answer before commit gives `prompt_commit`, and there is no reveal before both commit and survival.
+- The gate test over all non-reveal moves.
+- TP outcome computation.
+- Every state change appears in `learner_state_log`.
+
+**T3. LLM agents.** Done when:
+- *Offline:*
+  - Leak handling runs regenerate → template.
+  - Summary cited-ID checks work.
+  - Classifier content leaks fall back to the novice's exact words.
+  - Retries are logged.
+- *Live:* 5 scripted novice messages go through the real classifier, and the outputs are printed for your review.
+
+**T4. CLI runner.** Done when:
+- `tutor run` works in all three modes on the mock lesson.
+- `tutor state` and `tutor trace` work.
+- Unreviewed lessons are refused without `--allow-unreviewed`.
+- A scripted-stdin test runs for each mode.
+
+**T5. Simulated novices.** Done when:
+- The four personas each run N times on the mock lesson.
+- The report gives:
+  - Leak rate: blocked drafts out of all drafts. The target for leaks that reach the novice is 0.
+  - Hint levels per stage.
+  - Unmatched requests.
+  - TP outcomes, turns, tokens and cost.
+
+**T6. Lesson compiler.** Done when:
+- `tutor compile --case <C6 case>` writes the lesson with `reviewed: false`.
+- The code checks run.
+- `tutor lesson approve` works.
+- A diff report against the hand-built reference lesson exists.
+- The default rules for assigning records to released, requestable, held back or excluded will be proposed to you at T6.
+
+**T7. Sequencer + multi-session.** Done when:
+- 3–5 linked fixture cases and lessons exist.
+- `tutor next` follows anchor → differs_from → similar_to → anchor at another turning point.
+- A missed turning point inserts a linked case before new material.
+- Multi-session simulations show starting hint levels fading, with a report.
+
+**T8. End-to-end.** One script goes from the C6 case to a compiled, approved lesson and then simulated sessions, producing a combined report (capture recovery, tutor metrics, costs).
+
+---
+
+## 9. Open questions (with my default if you don't mind either way)
+
+**Needed before C1–C3**
+
+1. **Duplicate flag.** When a new record is too similar to an existing one, mark only the new one `disputed`, or both? *Default: only the new one, with the pair logged.*
+2. **Answer placement.** "Immediately before the gap's target" suits missing_cue and no_alternatives. For untested_hypothesis, though, the testing evidence would land *before* the hypothesis it tests. *Default:*
+   - **Before** the target: missing_cue, no_alternatives.
+   - **After** the target: untested_hypothesis, unstated_confidence, needs_confirmation, timeline_gap.
+   - **End of case:** missing_section (it has no target).
+3. **Confirming `agent_inferred` records.** When an answer responds to a needs_confirmation question, the extractor also returns `confirmations: [{record_id, verdict: confirmed | rejected | corrected, note}]`. *Default:*
+   - **confirmed:** status → `active`, and the source stays `agent_inferred` so the provenance shows.
+   - **rejected:** status → `disputed`.
+   - **corrected:** a new `expert_testimony` record that `revises` the old one.
+4. **missing_cue wording.** Read literally ("no cue or observation earlier in the timeline"), it only fires for the first decision in a case. *Default: a decision or action with no cue or observation since the previous decision or action, and none linked to it by `led_to` / `triggered`.*
+5. **timeline_gap, "order is ambiguous".** *Default:* (a) `event_time` = "unknown", or (b) two records with the same non-unknown `event_time` that came from different inputs. Free-text times aren't compared.
+6. **Models.** Which model for each agent? *Default:*
+   - A stronger model for the extractor, turning-point detector and lesson compiler.
+   - A cheap model for everything else.
+   - `text-embedding-3-small` for embeddings.
+
+   Give me model names, or I'll fill in current OpenAI models and prices for you to check.
+7. **Synthetic scenario.** *Default:* one neutral troubleshooting case (a centrifugal pump at a water-treatment plant with rising vibration, where the expert reframes from a mechanical to a hydraulic cause) used for **both** C6 and T1. The T1 hand-built lesson then doubles as T6's reference. Or do you have a real case or another domain in mind?
+
+**Needed before T2** (can wait)
+
+8. **"Reframed" for the TP outcome.** *Default:* a turn before the reveal with `frame_match` ∈ {frame_after, alternative} and `accounts_for_trigger` = yes. Should `partial` also count?
+9. **evidence_cited has a target but no direction.** Add a `stance: supports | contradicts` field to the classifier change, or always treat it as `supports`? *Default: add `stance`.*
+10. **Unproductive-turn detection** needs `released_item_ids` stored on novice records. OK to add that column?
+11. **A check requested before the first commit.** Hold the result until the novice commits (*default*), or answer right away?
+12. **A later stage's check requested early.** *Default:* reply "not available at this point" and log it separately, not as `unmatched_requests`, so it doesn't become a false capture follow-up.
+13. **Fading.** *Default:*
+    - **Mostly reached unprompted:** `probes_before_hint` + 1, more open probes, and ask the novice to explain their reasoning unprompted.
+    - **Mostly missed:** start at hint level 1, and level-1 hints release data instead of pointing to it.
+14. **Modeling mode.** Each `model_step` counts as a reveal of that step's expert records, so it is the one exception to "held back only on reveal". OK?
+15. **Frame phase before commit.** No hints at all, only frame coaching, even after unproductive turns? *Default: yes.*
+
+---
+
+## 10. Smaller choices I made (say if you want any changed)
+
+- **IDs:** `R`/`I`/`G`/`Q` + number, global across cases. Novice records use `N` + number.
+- **Status:** current status comes from the append-only `status_events` table, because record rows are immutable.
+- **Summarizer:** the capture summarizer cites record IDs inline, which lets the extractor link to existing records.
+- **Specialist proposals:** stored as inputs of kind `agent_proposal`, so every record has a real `input_id`.
+- **Stray `raw_value`:** a non-`"n/a"` value on a non-observation is coerced to `"n/a"` and logged, not rejected.
+- **Closed gaps:** a gap whose rule stops firing after new input is set to `answered`, with the reason "resolved by input I<n>".
+- **Case similarity** (for the case linker): embedding of the latest case summary.
+- **Repo hygiene:** databases are gitignored and reports are committed. Prompt versions are tracked by git plus the hash in `llm_calls`.
+- **Public repo:** the repo is public. Before real expert material or databases go in, consider making it private.
