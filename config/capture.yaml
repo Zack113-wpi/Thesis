@@ -1,0 +1,43 @@
+# Capture agent parameters: thresholds, counts and the agreed placement rules.
+# Vocabularies (item types, relation types, gap rules...) live in capture/schema.py.
+
+db_path: data/db/capture.db
+
+merge:
+  # Cosine similarity at or above which a new record is marked "disputed"
+  # against an existing record of the same type in the same case (Q1: only the new one).
+  duplicate_threshold: 0.92
+  # Gap between consecutively appended records in the case timeline.
+  sequence_step: 1.0
+  # If an insertion leaves less room than this between neighbours, Merge logs a warning.
+  min_sequence_gap: 1.0e-9
+  # Where records from an answer go when their event_time is unknown (Q2).
+  #   before_target / after_target: next to the record the gap points to
+  #   by_section: early_section_types after the opening records, everything else at the end
+  answer_placement:
+    missing_cue: before_target
+    no_alternatives: before_target
+    untested_hypothesis: after_target
+    unstated_confidence: after_target
+    needs_confirmation: after_target
+    timeline_gap: after_target
+    missing_section: by_section
+  opening_item_types: [situation, system_context, problem_formulation]
+  early_section_types: [constraint, resolution_criterion]
+
+questions:
+  max_questions_per_round: 5
+  max_timing_questions_per_round: 1   # Q5: keeps timing questions from crowding out cue questions
+  context_window: 3                   # records either side of a gap's records shown to the question writer
+
+linker:
+  top_k: 3
+
+summarizer:
+  max_words: 250
+
+extractor:
+  max_input_chars: 12000
+
+llm:
+  validation_retries: 1

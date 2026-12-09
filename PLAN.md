@@ -1,6 +1,7 @@
 # PLAN: expertise capture + tutor system
 
-Status: **draft for your review** (2026-11-30). No code has been written yet.
+Status: **approved 2026-12-09** (defaults accepted for every question in §9).
+Progress: **C1 done** (67 offline tests pass). Waiting for the go-ahead on C2.
 Deadline: 2027-05-01.
 
 ---
@@ -147,9 +148,12 @@ The record ID is included so LLM outputs can point at records. The tutor gate us
 2. **Assign** `record_id`, `recorded_time` and the embedding.
 3. **Resolve relations.** temp_ids become new IDs. A relation to an unknown target is dropped and logged. For an answer, an `answers` relation to the question is added automatically.
 4. **Place in sequence** (float positions, no renumbering):
-   - ISO-parseable `event_time`: after the last record with an earlier or equal time, before the first later one.
-   - Answer records with unknown time: next to the gap's target record, in input order (see Q2).
-   - Turning point from the detector: right after its trigger cue.
+   - ISO-parseable `event_time`: as late as possible while keeping time order. That is, just before the first record with a later time, or at the end if there is none.
+   - Answer records with unknown time, by the gap's rule (Q2, set in `capture.yaml`):
+     - Before the gap's target: missing_cue, no_alternatives.
+     - After the target: untested_hypothesis, unstated_confidence, needs_confirmation, timeline_gap.
+     - missing_section: constraints and resolution criteria go after the case's opening records (situation, system context, problem formulation); everything else goes at the end.
+   - Turning point with unknown time: right after its trigger cue.
    - Otherwise: after the last record (input order).
    - Free-text times ("after the restart") are kept as text but not used for sorting.
    - Every placement is logged.
@@ -157,7 +161,11 @@ The record ID is included so LLM outputs can point at records. The tutor gate us
 6. **Write** in one transaction, then run the summarizer for that case.
 
 ### Gap rules
-As specified. Two interpretations need your confirmation (Q4, Q5). A gap is identified by a fingerprint of its rule plus its record IDs, so re-running the rules never duplicates gaps or re-asks answered ones.
+As specified, with the agreed readings:
+- **missing_cue (Q4):** a decision or action with no *earlier* cue or observation linked to it by `led_to` (or `supports`).
+- **timeline_gap (Q5):** (a) `event_time` = "unknown", or (b) two records with the same non-unknown `event_time` that came from different inputs. At most `max_timing_questions_per_round` timing questions per round.
+
+A gap is identified by a fingerprint of its rule plus its record IDs, so re-running the rules never duplicates gaps or re-asks answered ones. Each gap stores the record it points to (`target_record_id`, "none" for missing_section), which answer placement uses.
 
 ### Specialist contexts (Supervisor: filters by item type and order only)
 | Specialist | Context |
@@ -265,6 +273,8 @@ This formalizes the spec's rules. The order and the phase conditions are my read
   | `summary_max_words` | 250 |
   | `max_input_chars` | 12000 |
   | `validation_retries` | 1 |
+  | `max_timing_questions_per_round` | 1 |
+  | `answer_placement` | per gap type, as in §5 |
 
 - **`tutor.yaml`:**
 
@@ -408,7 +418,19 @@ Build order: C1 → C7, then T1 → T8. I stop after each milestone with test re
 
 ---
 
-## 9. Open questions (with my default if you don't mind either way)
+## 9. Decisions (defaults accepted 2026-12-09)
+
+Q1–Q7 are settled as listed, with the refinements from the 2026-12-09 discussion:
+- **Q2:** the missing_section placement is the one in §5.
+- **Q3:** a confirmed record keeps `source: agent_inferred` and is displayed as "agent inferred · confirmed by expert".
+- **Q4:** the **linked** reading of missing_cue (§5), not the "since the previous decision" reading.
+- **Q5:** (a) as written, plus a per-round cap on timing questions; (b) same time from different inputs.
+- **Q6:** two tiers, with the frame classifier in the strong tier. Dated model versions are pinned for thesis runs.
+- **Q7:** one pump-vibration scenario for both C6 and T1.
+
+Q8–Q15 use the defaults below. I'll flag them again before T2 in case anything learned by then changes them.
+
+The original questions, kept for the record:
 
 **Needed before C1–C3**
 
@@ -457,3 +479,12 @@ Build order: C1 → C7, then T1 → T8. I stop after each milestone with test re
 - **Case similarity** (for the case linker): embedding of the latest case summary.
 - **Repo hygiene:** databases are gitignored and reports are committed. Prompt versions are tracked by git plus the hash in `llm_calls`.
 - **Public repo:** the repo is public. Before real expert material or databases go in, consider making it private.
+
+Added while building C1:
+- **Blank tags:** a blank entry in `context_tags` counts as a blank field, so the record is rejected.
+- **Case of defaults:** values like "Unknown" or "None" are normalized to the lower-case defaults.
+- **Unresolved trigger:** a turning point whose `trigger` doesn't resolve to a cue in the same case is kept, with the trigger set to "unknown" and the reason logged. C4 will reject such proposals from the turning-point detector outright.
+- **Automatic `triggered` relation:** Merge adds a `triggered` relation from the cue to the turning point.
+- **`revises`:** both records are kept and the old record's status becomes `revised`. A `revises` link also explains a high similarity, so that pair isn't marked disputed.
+- **Batch order:** when several records from one answer go next to the same target, they keep their order from the answer.
+- **Database checks:** besides the append-only triggers, the database itself refuses blank text fields, so a blank can't get in even through a bug.
