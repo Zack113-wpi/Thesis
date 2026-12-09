@@ -16,8 +16,9 @@ import numpy as np
 class Embedder(Protocol):
     model_name: str
 
-    def embed(self, texts: list[str]) -> np.ndarray:
-        """Return a (len(texts), dim) float32 array of embeddings."""
+    def embed(self, texts: list[str], context: dict | None = None) -> np.ndarray:
+        """Return a (len(texts), dim) float32 array of embeddings. `context` (case_id,
+        input_id, ...) is stored with the call log so costs can be totalled per case."""
         ...
 
 
@@ -33,13 +34,48 @@ class HashingEmbedder:
         self.dim = dim
         self.model_name = f"hashing-{dim}"
 
-    def embed(self, texts: list[str]) -> np.ndarray:
+    def embed(self, texts: list[str], context: dict | None = None) -> np.ndarray:
         out = np.zeros((len(texts), self.dim), dtype=np.float32)
         for i, text in enumerate(texts):
             for token in re.findall(r"[a-z0-9]+", text.lower()):
                 h = int.from_bytes(hashlib.blake2b(token.encode(), digest_size=8).digest(), "little")
                 out[i, h % self.dim] += -1.0 if (h >> 63) & 1 else 1.0
         return normalize(out)
+
+
+class OpenAIEmbedder:
+    """Embeddings from the model in config/models.yaml; every call is logged to llm_calls."""
+
+    def __init__(self, models, call_log=None, client=None):
+        from core.llm import make_openai_client
+
+        provider = models.embedding_provider()
+        self.model_name = models.embeddings.model
+        self.batch_size = models.embeddings.batch_size
+        self.base_url = provider.base_url
+        self.call_log = call_log
+        self._client = client
+        self._connect = lambda: make_openai_client(provider.base_url, provider.api_key_env, models.request)
+
+    def embed(self, texts: list[str], context: dict | None = None) -> np.ndarray:
+        import time
+
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), self.batch_size):
+            batch = texts[start:start + self.batch_size]
+            began = time.monotonic()
+            if self._client is None:
+                self._client = self._connect()
+            resp = self._client.embeddings.create(model=self.model_name, input=batch)
+            vectors.extend(item.embedding for item in sorted(resp.data, key=lambda d: d.index))
+            if self.call_log is not None:
+                self.call_log.log(
+                    agent="embeddings", model=self.model_name, base_url=self.base_url,
+                    prompt_file="none", prompt_sha="none", messages=f'{{"texts": {len(batch)}}}',
+                    raw_output=f"{len(resp.data)} vectors", parsed_output=None, status="ok", error="",
+                    attempt=1, input_tokens=resp.usage.prompt_tokens, cached_tokens=0, output_tokens=0,
+                    reasoning_tokens=0, latency_ms=int((time.monotonic() - began) * 1000), context=context)
+        return normalize(np.asarray(vectors, dtype=np.float32))
 
 
 def normalize(matrix: np.ndarray) -> np.ndarray:

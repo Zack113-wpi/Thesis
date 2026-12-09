@@ -1,0 +1,63 @@
+# Which model each agent uses.
+#
+# An agent maps to a tier name, or to a full block with its own
+# base_url / model / api_key_env / structured_mode / params. That lets any
+# agent point at OpenAI or at any OpenAI-compatible host (e.g. hosted
+# open-weight models), without code changes.
+#
+# Keys are never written here: api_key_env names the environment variable
+# that holds the key (set it in .env, which is gitignored).
+
+providers:
+  openai:
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+    # json_schema: strict schema enforced by the API (OpenAI).
+    # json_object: schema described in the prompt, for hosts without schema support.
+    # Either way, code validates every output with Pydantic.
+    structured_mode: json_schema
+
+tiers:
+  # Version-numbered model names, pinned for thesis runs (Q6).
+  strong: {provider: openai, model: gpt-6.2-sol, params: {}}
+  cheap:  {provider: openai, model: gpt-6-luna, params: {}}
+
+agents:
+  capture.extractor: strong
+  capture.summarizer: cheap
+  capture.turning_point_detector: strong
+  capture.question_writer: strong
+  capture.case_linker: strong
+  tutor.lesson_compiler: strong
+  tutor.frame_classifier: strong        # its output drives the turning-point outcome metric
+  tutor.session_summarizer: cheap
+  tutor.responder: cheap
+  tutor.leak_judge: cheap
+  tutor.sim_novice: cheap
+  # Example of a full block (e.g. an open-weight model on an OpenAI-compatible host):
+  # tutor.responder:
+  #   base_url: https://example-host/v1
+  #   model: some-open-weight-model
+  #   api_key_env: OTHER_HOST_API_KEY
+  #   structured_mode: json_object
+  #   params: {}
+
+embeddings:
+  provider: openai
+  model: text-embedding-3-small
+  batch_size: 256
+
+request:
+  timeout_s: 180
+  max_api_retries: 2        # network/server errors, retried by the SDK
+
+# USD per 1M tokens, used only for cost reports.
+# UNVERIFIED: taken from third-party price trackers on 2026-12-09 because
+# OpenAI's pricing page was not reachable from the build environment.
+# Check https://openai.com/api/pricing/ and correct these numbers.
+prices_usd_per_1m:
+  gpt-6.2-sol:   {input: 2.00, cached_input: 0.20, output: 10.00}
+  gpt-6.2-astra: {input: 8.00, cached_input: 0.80, output: 40.00}
+  gpt-6-luna:    {input: 0.10, cached_input: 0.01, output: 0.50}
+  text-embedding-3-small: {input: 0.02, cached_input: 0.02, output: 0.00}
+  text-embedding-3-large: {input: 0.13, cached_input: 0.13, output: 0.00}

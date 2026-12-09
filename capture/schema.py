@@ -228,6 +228,16 @@ class Question(BaseModel):
     created_time: str
 
 
+class CaseSummary(BaseModel):
+    case_id: str
+    version: int
+    text: str
+    cited_record_ids: list[str]
+    input_id: str
+    llm_call_id: int
+    created_time: str
+
+
 class MergeLogEntry(BaseModel):
     log_id: int
     input_id: str

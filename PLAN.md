@@ -1,7 +1,10 @@
 # PLAN: expertise capture + tutor system
 
 Status: **approved 2026-12-09** (defaults accepted for every question in §9).
-Progress: **C1 done** (67 offline tests pass). Waiting for the go-ahead on C2.
+Progress:
+- **C1 done:** 67 offline tests.
+- **C2 done:** 99 offline tests plus 1 live test. Report: `reports/c2_2026-12-09.md`.
+- Waiting for the go-ahead on C3. Open question Q16 (§9) can wait until C6.
 Deadline: 2027-05-01.
 
 ---
@@ -101,7 +104,19 @@ tests/                  unit tests; fakes.py (FakeLLM, FakeEmbedder); live tests
 `embed(texts)` uses the model from `models.yaml`. Vectors are stored as float32 BLOBs next to the record, tagged with the model name. `top_k(query, matrix, k)` is plain numpy cosine.
 
 ### Prompts
-Each agent has one file, `prompts/<half>/<agent>.md`, with a `## system` section and a `## user` section. Placeholders use `$name` (Python `string.Template`), so JSON braces in examples are safe. The file's hash is logged with each call, which ties every output to the exact prompt version.
+Each agent has one file, `prompts/<half>/<agent>.md`, with a `## system` section and a `## user` section. Placeholders are written `{{name}}`, so dollar signs and single-brace JSON examples in prompts are safe. A missing variable is an error. The file's hash is logged with each call, which ties every output to the exact prompt version.
+
+### Models (chosen at C2)
+| Role | Model |
+| --- | --- |
+| Strong tier | `gpt-6.2-sol` |
+| Cheap tier | `gpt-6-luna` |
+| Embeddings | `text-embedding-3-small` |
+
+- All three passed a live structured-output test through Chat Completions.
+- The chat models' names carry their version, so they stay fixed for thesis runs.
+- Prices in `models.yaml` are third-party figures and are marked unverified.
+- **Keys in this cloud environment:** the network proxy adds the key to requests, so commands run here use `OPENAI_API_KEY=proxy-injected`. On your own machine, put the real key in `.env`.
 
 ### Rendering (`core/render.py`)
 ```
@@ -429,6 +444,17 @@ Q1–Q7 are settled as listed, with the refinements from the 2026-12-09 discussi
 - **Q7:** one pump-vibration scenario for both C6 and T1.
 
 Q8–Q15 use the defaults below. I'll flag them again before T2 in case anything learned by then changes them.
+
+**Q16 (raised at C2; decide by C6). Duplicates and contradictions between inputs.**
+
+With the real embedding model, the same idea told twice scored 0.55–0.72, while two different observations scored 0.57. The C2 report has the details. So no single threshold separates restatements from different records. At 0.92, only near-verbatim copies are flagged, and restatements go in unlinked. That includes one turning point told with different triggers in the report and the interview.
+
+Options:
+- **(a) Keep the threshold-only check.** Rely on the question loop and the summarizer to surface conflicts.
+- **(b) Pair checker (recommended).** Above a lower threshold (around 0.5), send each candidate pair to a cheap LLM pair checker that proposes *same* / *contradicts* / *different*. Code then marks the record `disputed`, or adds a `revises` or `contradicts` link. This is a new agent, so it needs your OK.
+- **(c) Give the extractor more context.** Pass it the rendered records of the same item types as well as the summary, so it can link restatements itself. This changes the extractor's specified context.
+
+I'll measure (b) on the C6 harness case, where the duplicates are known, before you decide.
 
 The original questions, kept for the record:
 

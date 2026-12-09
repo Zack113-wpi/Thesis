@@ -19,7 +19,7 @@ Steps for one input:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable
 
 import numpy as np
@@ -78,15 +78,30 @@ class _PlannedRelation:
     note: str
 
 
-def parse_event_time(value: str) -> datetime | None:
-    """ISO date or datetime -> naive UTC datetime; anything else (free text, "unknown") -> None."""
+TimeSpan = tuple[datetime, datetime]
+
+
+def parse_event_time(value: str) -> TimeSpan | None:
+    """ISO date or date-time -> (start, end) in naive UTC; free text or "unknown" -> None.
+
+    A bare date means "some time that day", so it spans the whole day; a date-time is a point.
+    """
+    text = value.strip()
     try:
-        t = datetime.fromisoformat(value.strip())
+        t = datetime.fromisoformat(text)
     except ValueError:
         return None
     if t.tzinfo is not None:
         t = t.astimezone(timezone.utc).replace(tzinfo=None)
-    return t
+    if len(text) == 10:  # YYYY-MM-DD
+        return t, t + timedelta(days=1)
+    return t, t
+
+
+def is_after(item: TimeSpan, new: TimeSpan) -> bool:
+    """True when `item` certainly happened after `new`. Overlapping spans (a bare date
+    and a time on that day) are not ordered against each other; equal points aren't either."""
+    return item[0] > new[0] and item[0] >= new[1]
 
 
 def embedding_text(fields: dict) -> str:
@@ -211,9 +226,9 @@ class _Timeline:
         nxt = self.items[i + 1]
         return (lower + nxt["sequence"]) / 2, record_id, nxt["record_id"]
 
-    def first_later_than(self, t: datetime) -> str | None:
+    def first_later_than(self, t: TimeSpan) -> str | None:
         for item in self.items:
-            if item["time"] is not None and item["time"] > t:
+            if item["time"] is not None and is_after(item["time"], t):
                 return item["record_id"]
         return None
 
@@ -229,7 +244,7 @@ class _Timeline:
     def first_id(self) -> str | None:
         return self.items[0]["record_id"] if self.items else None
 
-    def insert(self, record_id: str, sequence: float, item_type: str, time: datetime | None) -> None:
+    def insert(self, record_id: str, sequence: float, item_type: str, time: TimeSpan | None) -> None:
         self.items.append({"record_id": record_id, "sequence": sequence, "item_type": item_type, "time": time})
         self.items.sort(key=lambda item: item["sequence"])
 
@@ -280,7 +295,9 @@ class Merge:
 
             relations = self._resolve_relations(prepared, temp_map, batch_types, case_id, inp.kind,
                                                 inp.question_id, logs)
-            vectors = self.embedder.embed([embedding_text(p.fields) for p in prepared]) if prepared else None
+            vectors = (self.embedder.embed([embedding_text(p.fields) for p in prepared],
+                                           context={"case_id": case_id, "input_id": input_id})
+                       if prepared else None)
             self._place(prepared, case_id, gap, logs)
             recorded = now_iso()
 

@@ -263,6 +263,17 @@ def test_known_times_are_ordered_by_time(store, merge):
     assert placed_rule(store, "R3") == "event_time"
 
 
+def test_a_bare_date_is_not_ordered_against_a_time_on_the_same_day(store, merge):
+    # Found in the first live run: "2026-03-14" was treated as midnight and jumped ahead of 22:00.
+    ingest(store, merge, "press", [cand("c1", "situation", "Supervisor called", event_time="2026-03-14T22:00"),
+                                   cand("c2", "observation", "Cycle time 19 s", event_time="2026-03-14"),
+                                   cand("c3", "action", "Valve bench test", event_time="2026-03-14T23:30"),
+                                   cand("c4", "action", "Case drain measured", event_time="2026-03-15T06:00")])
+    assert order(store, "press") == ["R1", "R2", "R3", "R4"]
+    ingest(store, merge, "press", [cand("c1", "observation", "Earlier symptom", event_time="2026-03-13")])
+    assert order(store, "press") == ["R5", "R1", "R2", "R3", "R4"]
+
+
 def test_timed_record_goes_as_late_as_time_order_allows(store, merge):
     ingest(store, merge, "pump", [cand("c1", "observation", "Alarm", event_time="2026-03-01"),
                                   cand("c2", "hypothesis", "Misalignment"),  # untimed
@@ -403,7 +414,7 @@ def test_dissimilar_records_are_not_flagged(store, merge):
 class _BrokenEmbedder:
     model_name = "broken"
 
-    def embed(self, texts):
+    def embed(self, texts, context=None):
         raise RuntimeError("embedding service down")
 
 

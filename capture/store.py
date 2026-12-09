@@ -21,6 +21,7 @@ import numpy as np
 
 from capture.schema import (
     NONE,
+    CaseSummary,
     Gap,
     GapRule,
     GapState,
@@ -143,6 +144,18 @@ CREATE TABLE IF NOT EXISTS gap_events (
     created_time TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS summaries (
+    case_id          TEXT NOT NULL,
+    version          INTEGER NOT NULL,
+    text             TEXT NOT NULL,
+    cited_record_ids TEXT NOT NULL,
+    input_id         TEXT NOT NULL,
+    llm_call_id      INTEGER NOT NULL,
+    created_time     TEXT NOT NULL,
+    PRIMARY KEY (case_id, version),
+    CHECK ({_checks('text')})
+);
+
 CREATE TABLE IF NOT EXISTS questions (
     question_id  TEXT PRIMARY KEY,
     case_id      TEXT NOT NULL,
@@ -155,7 +168,8 @@ CREATE TABLE IF NOT EXISTS questions (
 );
 """ + "".join(
     append_only_triggers(t)
-    for t in ("inputs", "records", "relations", "status_events", "merge_log", "gaps", "gap_events", "questions")
+    for t in ("inputs", "records", "relations", "status_events", "merge_log", "gaps", "gap_events",
+              "questions", "summaries")
 )
 
 _CURRENT_STATUS = """
@@ -414,3 +428,30 @@ class CaptureStore:
     def get_question(self, question_id: str) -> Question | None:
         row = self.conn.execute("SELECT * FROM questions WHERE question_id = ?", (question_id,)).fetchone()
         return Question(**dict(row)) if row else None
+
+    # -- summaries -----------------------------------------------------------
+
+    def add_summary(self, case_id: str, text: str, cited_record_ids: list[str], input_id: str,
+                    llm_call_id: int) -> int:
+        """Store a new summary version for a case; returns the version number (1, 2, ...)."""
+        with self.transaction():
+            row = self.conn.execute("SELECT MAX(version) AS v FROM summaries WHERE case_id = ?",
+                                    (case_id,)).fetchone()
+            version = (row["v"] or 0) + 1
+            self.conn.execute(
+                "INSERT INTO summaries VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (case_id, version, text, json.dumps(cited_record_ids), input_id, llm_call_id, now_iso()),
+            )
+        return version
+
+    def get_summary(self, case_id: str, version: int | None = None) -> CaseSummary | None:
+        """The latest summary of a case (or a given version)."""
+        if version is None:
+            row = self.conn.execute("SELECT * FROM summaries WHERE case_id = ? ORDER BY version DESC LIMIT 1",
+                                    (case_id,)).fetchone()
+        else:
+            row = self.conn.execute("SELECT * FROM summaries WHERE case_id = ? AND version = ?",
+                                    (case_id, version)).fetchone()
+        if not row:
+            return None
+        return CaseSummary(**{**dict(row), "cited_record_ids": json.loads(row["cited_record_ids"])})
