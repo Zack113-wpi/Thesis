@@ -5,6 +5,7 @@ from __future__ import annotations
 from capture.merge import Merge, MergeResult
 from capture.schema import NA, NONE, UNKNOWN, GapRule, InputKind
 from capture.store import CaptureStore
+from capture.supervisor import GapFinding
 
 
 def cand(temp_id: str, item_type: str, content: str, **overrides) -> dict:
@@ -42,11 +43,15 @@ def ingest(store: CaptureStore, merge: Merge, case_id: str, candidates: list[dic
     return merge.merge(input_id, candidates)
 
 
-def ask(store: CaptureStore, case_id: str, rule: GapRule, target: str, record_ids: list[str] | None = None) -> str:
-    """Create a gap pointing at `target` and a question for it; returns the question ID."""
+def ask(store: CaptureStore, case_id: str, rule: GapRule, target: str, record_ids: list[str] | None = None,
+        key: str = "") -> str:
+    """Create a gap pointing at `target` and a question for it; returns the question ID.
+
+    The fingerprint is the supervisor's, so a gap made here is the same gap the rules would open.
+    """
     record_ids = record_ids if record_ids is not None else ([] if target == NONE else [target])
-    fingerprint = f"{rule.value}:{','.join(record_ids)}:{target}"
-    gap_id = store.add_gap(case_id, rule, record_ids, target, f"test gap on {target}", fingerprint)
+    finding = GapFinding(rule, tuple(record_ids), target, f"test gap on {target}", key)
+    gap_id = store.add_gap(case_id, rule, record_ids, target, finding.description, finding.fingerprint)
     return store.add_question(case_id, gap_id, round=1, rank=1, text=f"question about {target}")
 
 

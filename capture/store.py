@@ -405,16 +405,46 @@ class CaptureStore:
         with self.transaction():
             self._gap_event(gap_id, state, reason, input_id)
 
-    def get_gap(self, gap_id: str) -> Gap | None:
-        row = self.conn.execute(
-            """SELECT g.*, (SELECT ge.state FROM gap_events ge WHERE ge.gap_id = g.gap_id
-                            ORDER BY ge.event_id DESC LIMIT 1) AS state
-               FROM gaps g WHERE g.gap_id = ?""",
-            (gap_id,),
-        ).fetchone()
-        if not row:
-            return None
+    _GAP_SELECT = """SELECT g.*, (SELECT ge.state FROM gap_events ge WHERE ge.gap_id = g.gap_id
+                                  ORDER BY ge.event_id DESC LIMIT 1) AS state FROM gaps g"""
+
+    @staticmethod
+    def _gap(row) -> Gap:
         return Gap(**{**dict(row), "record_ids": json.loads(row["record_ids"])})
+
+    def get_gap(self, gap_id: str) -> Gap | None:
+        row = self.conn.execute(f"{self._GAP_SELECT} WHERE g.gap_id = ?", (gap_id,)).fetchone()
+        return self._gap(row) if row else None
+
+    def find_gap(self, case_id: str, fingerprint: str) -> Gap | None:
+        row = self.conn.execute(f"{self._GAP_SELECT} WHERE g.case_id = ? AND g.fingerprint = ?",
+                                (case_id, fingerprint)).fetchone()
+        return self._gap(row) if row else None
+
+    def list_gaps(self, case_id: str, states: set[GapState] | None = None) -> list[Gap]:
+        """All gaps of a case (optionally only some states), in creation order."""
+        rows = self.conn.execute(f"{self._GAP_SELECT} WHERE g.case_id = ? ORDER BY g.rowid", (case_id,)).fetchall()
+        gaps = [self._gap(r) for r in rows]
+        return [g for g in gaps if states is None or g.state in states]
+
+    def gap_history(self, gap_id: str) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT state, reason, input_id, created_time FROM gap_events WHERE gap_id = ? ORDER BY event_id",
+            (gap_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def list_cases(self) -> list[str]:
+        rows = self.conn.execute("SELECT DISTINCT case_id FROM records ORDER BY case_id").fetchall()
+        return [r["case_id"] for r in rows]
+
+    def latest_input_id(self, case_id: str) -> str:
+        row = self.conn.execute("SELECT input_id FROM inputs WHERE case_id = ? ORDER BY rowid DESC LIMIT 1",
+                                (case_id,)).fetchone()
+        return row["input_id"] if row else NONE
+
+    def questions_for_gap(self, gap_id: str) -> list[Question]:
+        rows = self.conn.execute("SELECT * FROM questions WHERE gap_id = ? ORDER BY rowid", (gap_id,)).fetchall()
+        return [Question(**dict(r)) for r in rows]
 
     def add_question(self, case_id: str, gap_id: str, round: int, rank: int, text: str) -> str:
         with self.transaction():

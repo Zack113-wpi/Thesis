@@ -1,0 +1,327 @@
+"""Supervisor (code, no LLM).
+
+Two jobs:
+1. Run the seven gap rules over a case and keep each gap's state
+   (open -> asked -> answered). Answered gaps are never re-opened or re-asked.
+2. Build each specialist's context by filtering records by type and order,
+   never by judging what an individual record says, and render it as
+   numbered readable text.
+
+The rules read only structure: item types, statuses, relations, event times,
+inputs and timeline order. The agreed readings (PLAN.md §5, Q4/Q5) are:
+- missing_cue: a decision or action with no *earlier* cue or observation
+  linked to it by `led_to` or `supports`.
+- timeline_gap: event_time "unknown", or neighbouring records with the same
+  event_time that came from different inputs.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from capture.config import CaptureConfig
+from capture.merge import parse_event_time
+from capture.schema import NONE, UNKNOWN, Gap, GapRule, GapState, ItemType, Record, RelationType, Status
+from capture.store import CaptureStore
+from core.embeddings import Embedder, cosine
+from core.render import render_record
+
+# Item types the turning-point detector sees (spec: "hypotheses, decisions, cues,
+# actions, observations and evidence in event order").
+TURNING_POINT_TYPES = (ItemType.hypothesis, ItemType.decision, ItemType.cue, ItemType.action,
+                       ItemType.observation, ItemType.evidence)
+MISSING_SECTIONS = (ItemType.constraint, ItemType.resolution_criterion, ItemType.reflection)
+_REASON_RELATIONS = {RelationType.led_to, RelationType.supports}
+_TEST_RELATIONS = {RelationType.supports, RelationType.contradicts, RelationType.rules_out}
+
+
+@dataclass(frozen=True)
+class GapFinding:
+    rule: GapRule
+    record_ids: tuple[str, ...]
+    target_record_id: str  # the record answers are placed next to; "none" for missing_section
+    description: str
+    key: str = ""  # distinguishes findings without records (missing_section)
+
+    @property
+    def fingerprint(self) -> str:
+        return f"{self.rule.value}:{','.join(self.record_ids)}{':' + self.key if self.key else ''}"
+
+
+@dataclass
+class GapUpdate:
+    opened: list[str] = field(default_factory=list)  # new gap IDs
+    resolved: list[str] = field(default_factory=list)  # open/asked gaps whose rule stopped firing
+    still_firing: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SpecialistContext:
+    summary: str
+    records: list[Record]
+    text: str  # what the specialist's prompt receives
+
+
+def _snippet(record: Record, limit: int = 80) -> str:
+    text = record.content.strip()
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _label(record: Record) -> str:
+    return f"{record.item_type.value.replace('_', ' ')} {record.record_id} ({_snippet(record)!r})"
+
+
+# ---------------------------------------------------------------------------
+# Gap rules: each takes the case's records in timeline order and returns findings
+# ---------------------------------------------------------------------------
+
+
+def _incoming(records: list[Record]) -> dict[str, list[tuple[Record, RelationType]]]:
+    """target record ID -> [(source record, relation type)] within the case."""
+    index: dict[str, list[tuple[Record, RelationType]]] = {}
+    for r in records:
+        for rel in r.relations:
+            index.setdefault(rel.target_id, []).append((r, rel.type))
+    return index
+
+
+def rule_missing_cue(records: list[Record]) -> list[GapFinding]:
+    incoming = _incoming(records)
+    position = {r.record_id: i for i, r in enumerate(records)}
+    findings = []
+    for r in records:
+        if r.item_type not in (ItemType.decision, ItemType.action):
+            continue
+        linked = [src for src, typ in incoming.get(r.record_id, [])
+                  if typ in _REASON_RELATIONS and src.item_type in (ItemType.cue, ItemType.observation)
+                  and position[src.record_id] < position[r.record_id]]
+        if not linked:
+            findings.append(GapFinding(GapRule.missing_cue, (r.record_id,), r.record_id,
+                                       f"No earlier cue or observation is linked as the reason for {_label(r)}."))
+    return findings
+
+
+def rule_untested_hypothesis(records: list[Record]) -> list[GapFinding]:
+    incoming = _incoming(records)
+    return [
+        GapFinding(GapRule.untested_hypothesis, (r.record_id,), r.record_id,
+                   f"Nothing supports, contradicts or rules out {_label(r)}.")
+        for r in records
+        if r.item_type == ItemType.hypothesis
+        and not any(typ in _TEST_RELATIONS for _, typ in incoming.get(r.record_id, []))
+    ]
+
+
+def rule_no_alternatives(records: list[Record]) -> list[GapFinding]:
+    involved = set()
+    for r in records:
+        for rel in r.relations:
+            if rel.type == RelationType.alternative_to:
+                involved.update({r.record_id, rel.target_id})
+    return [
+        GapFinding(GapRule.no_alternatives, (r.record_id,), r.record_id,
+                   f"No alternative is recorded for {_label(r)}.")
+        for r in records
+        if r.item_type == ItemType.decision and r.record_id not in involved
+    ]
+
+
+def _same_time(a: str, b: str) -> bool:
+    ta, tb = parse_event_time(a), parse_event_time(b)
+    if ta is not None and tb is not None:
+        return ta == tb
+    return a.strip().lower() == b.strip().lower()
+
+
+def rule_timeline_gap(records: list[Record]) -> list[GapFinding]:
+    findings = [
+        GapFinding(GapRule.timeline_gap, (r.record_id,), r.record_id, f"When {_label(r)} happened is unknown.")
+        for r in records if r.event_time == UNKNOWN
+    ]
+    # Neighbouring records (in timeline order, among those sharing a time) from different inputs.
+    timed = [r for r in records if r.event_time != UNKNOWN]
+    groups: list[list[Record]] = []
+    for r in timed:
+        for group in groups:
+            if _same_time(group[0].event_time, r.event_time):
+                group.append(r)
+                break
+        else:
+            groups.append([r])
+    for group in groups:
+        for a, b in zip(group, group[1:]):
+            if a.input_id != b.input_id:
+                findings.append(GapFinding(
+                    GapRule.timeline_gap, (a.record_id, b.record_id), b.record_id,
+                    f"{_label(a)} and {_label(b)} both happened at {a.event_time!r} (from different inputs); "
+                    "their order is not known."))
+    return findings
+
+
+def rule_unstated_confidence(records: list[Record]) -> list[GapFinding]:
+    return [
+        GapFinding(GapRule.unstated_confidence, (r.record_id,), r.record_id,
+                   f"The expert's confidence in {_label(r)} is not stated.")
+        for r in records
+        if r.item_type in (ItemType.hypothesis, ItemType.evidence) and r.confidence == "unstated"
+    ]
+
+
+def rule_missing_section(records: list[Record]) -> list[GapFinding]:
+    if not records:
+        return []
+    present = {r.item_type for r in records}
+    return [
+        GapFinding(GapRule.missing_section, (), NONE,
+                   f"The case has no {section.value.replace('_', ' ')} record.", key=section.value)
+        for section in MISSING_SECTIONS if section not in present
+    ]
+
+
+def rule_needs_confirmation(records: list[Record]) -> list[GapFinding]:
+    return [
+        GapFinding(GapRule.needs_confirmation, (r.record_id,), r.record_id,
+                   f"{_label(r)} has not been confirmed by the expert ({r.source.value}).")
+        for r in records if r.status == Status.needs_confirmation
+    ]
+
+
+RULES = (rule_missing_cue, rule_untested_hypothesis, rule_no_alternatives, rule_timeline_gap,
+         rule_unstated_confidence, rule_missing_section, rule_needs_confirmation)
+
+
+def find_gaps(records: list[Record]) -> list[GapFinding]:
+    """All gap findings for a case's records (in timeline order), rule by rule."""
+    return [finding for rule in RULES for finding in rule(records)]
+
+
+# ---------------------------------------------------------------------------
+# Supervisor
+# ---------------------------------------------------------------------------
+
+
+class Supervisor:
+    def __init__(self, store: CaptureStore, config: CaptureConfig, embedder: Embedder | None = None):
+        self.store = store
+        self.config = config
+        self.embedder = embedder
+
+    # -- gaps ----------------------------------------------------------------
+
+    def update_gaps(self, case_id: str, input_id: str | None = None) -> GapUpdate:
+        """Run the rules; open new gaps; close open/asked gaps whose rule no longer fires.
+        Answered gaps are left alone even if their rule fires again (never re-asked)."""
+        input_id = input_id or self.store.latest_input_id(case_id)
+        findings = find_gaps(self.store.get_case_records(case_id))
+        firing = set()
+        update = GapUpdate()
+        for f in findings:
+            firing.add(f.fingerprint)
+            existing = self.store.find_gap(case_id, f.fingerprint)
+            if existing is None:
+                update.opened.append(self.store.add_gap(case_id, f.rule, list(f.record_ids), f.target_record_id,
+                                                        f.description, f.fingerprint))
+            else:
+                update.still_firing.append(existing.gap_id)
+        for gap in self.store.list_gaps(case_id, {GapState.open, GapState.asked}):
+            if gap.fingerprint not in firing:
+                self.store.set_gap_state(gap.gap_id, GapState.answered, f"resolved by input {input_id}", input_id)
+                update.resolved.append(gap.gap_id)
+        return update
+
+    def mark_asked(self, gap_id: str, question_id: str) -> None:
+        gap = self._gap(gap_id)
+        if gap.state != GapState.open:
+            raise ValueError(f"gap {gap_id} is {gap.state.value}; only open gaps can be asked")
+        self.store.set_gap_state(gap_id, GapState.asked, f"question {question_id}")
+
+    def mark_answered(self, gap_id: str, input_id: str) -> None:
+        gap = self._gap(gap_id)
+        if gap.state == GapState.answered:
+            return
+        self.store.set_gap_state(gap_id, GapState.answered, f"answered by input {input_id}", input_id)
+
+    def open_gaps(self, case_id: str) -> list[Gap]:
+        return self.store.list_gaps(case_id, {GapState.open})
+
+    def _gap(self, gap_id: str) -> Gap:
+        gap = self.store.get_gap(gap_id)
+        if gap is None:
+            raise KeyError(f"unknown gap {gap_id!r}")
+        return gap
+
+    # -- specialist contexts -------------------------------------------------
+
+    def _summary(self, case_id: str) -> str:
+        summary = self.store.get_summary(case_id)
+        return summary.text if summary else "No summary yet."
+
+    def turning_point_context(self, case_id: str) -> SpecialistContext:
+        """Hypotheses, decisions, cues, actions, observations and evidence, in timeline order."""
+        records = [r for r in self.store.get_case_records(case_id) if r.item_type in TURNING_POINT_TYPES]
+        text = "\n".join(render_record(i, r) for i, r in enumerate(records, start=1)) or "(no records)"
+        return SpecialistContext(self._summary(case_id), records, text)
+
+    def question_writer_context(self, case_id: str, gaps: list[Gap] | None = None) -> SpecialistContext:
+        """Each open gap with the records within ±window timeline positions of its records.
+        Records are numbered by their position in the whole case timeline."""
+        timeline = self.store.get_case_records(case_id)
+        position = {r.record_id: i for i, r in enumerate(timeline)}
+        window = self.config.questions.context_window
+        gaps = self.open_gaps(case_id) if gaps is None else gaps
+        shown: dict[str, Record] = {}
+        blocks = []
+        for gap in gaps:
+            lines = [f"Gap {gap.gap_id} [{gap.rule.value}] {gap.description}"]
+            indices = sorted({j for rid in gap.record_ids if rid in position
+                              for j in range(max(0, position[rid] - window),
+                                             min(len(timeline), position[rid] + window + 1))})
+            for j in indices:
+                r = timeline[j]
+                shown[r.record_id] = r
+                first, *rest = render_record(j + 1, r).split("\n")
+                mark = "   <- gap record" if r.record_id in gap.record_ids else ""
+                lines.extend(["  " + first + mark] + ["  " + line for line in rest])
+            if not indices:
+                lines.append("  (this gap is about the case as a whole)")
+            blocks.append("\n".join(lines))
+        records = [r for r in timeline if r.record_id in shown]
+        return SpecialistContext(self._summary(case_id), records, "\n\n".join(blocks) or "(no open gaps)")
+
+    def similar_cases(self, case_id: str, k: int | None = None) -> list[tuple[str, float]]:
+        """Top-k other cases by similarity of their latest summaries (code, embeddings)."""
+        if self.embedder is None:
+            raise RuntimeError("similar_cases needs an embedder")
+        k = k or self.config.linker.top_k
+        cases = [c for c in self.store.list_cases() if self.store.get_summary(c) is not None]
+        if case_id not in cases:
+            return []
+        others = [c for c in cases if c != case_id]
+        if not others:
+            return []
+        texts = [self.store.get_summary(c).text for c in [case_id] + others]
+        vectors = self.embedder.embed(texts, context={"case_id": case_id, "purpose": "case similarity"})
+        scores = cosine(vectors[0], np.vstack(vectors[1:]))
+        ranked = sorted(zip(others, scores.tolist()), key=lambda cs: -cs[1])
+        return ranked[:k]
+
+    def case_linker_context(self, case_id: str, other_case_ids: list[str] | None = None) -> SpecialistContext:
+        """This case's turning points, then the turning points of the most similar other cases."""
+        if other_case_ids is None:
+            other_case_ids = [c for c, _ in self.similar_cases(case_id)]
+        sections, records = [], []
+        for cid in [case_id] + list(other_case_ids):
+            tps = [r for r in self.store.get_case_records(cid) if r.item_type == ItemType.turning_point]
+            records += tps
+            title = "This case" if cid == case_id else "Other case"
+            body = "\n".join(render_record(i, r) for i, r in enumerate(tps, start=1)) or "(no turning points)"
+            sections.append(f"{title}: {cid}\n{body}")
+        return SpecialistContext(self._summary(case_id), records, "\n\n".join(sections))
+
+
+def render_gaps(gaps: list[Gap]) -> str:
+    if not gaps:
+        return "(no gaps)"
+    return "\n".join(f"{g.gap_id:5} {g.state.value:8} {g.rule.value:20} {g.description}" for g in gaps)

@@ -4,7 +4,8 @@ Status: **approved 2026-12-09** (defaults accepted for every question in §9).
 Progress:
 - **C1 done:** 67 offline tests.
 - **C2 done:** 99 offline tests plus 1 live test. Report: `reports/c2_2026-12-09.md`.
-- Waiting for the go-ahead on C3. Open question Q16 (§9) can wait until C6.
+- **C3 done:** 124 offline tests. On the C2 demo case (45 records) the rules open 30 gaps, and a second run opens none.
+- Waiting for the go-ahead on C4. Q17 (§9) is new; it is not blocking. Q16 can wait until C6.
 Deadline: 2027-05-01.
 
 ---
@@ -455,6 +456,16 @@ Options:
 - **(c) Give the extractor more context.** Pass it the rendered records of the same item types as well as the summary, so it can link restatements itself. This changes the extractor's specified context.
 
 I'll measure (b) on the C6 harness case, where the duplicates are known, before you decide.
+
+**Q17 (raised at C3; not blocking). timeline_gap on records that have no time.**
+
+On the C2 demo case, 15 of the 30 gaps are timeline_gap, and 6 of those are on records with no event time to give: system context ("Press 4 is a 400-ton press"), a constraint and an open question. Asking when those "happened" wastes a question, and the gaps never close. The cap of 1 timing question per round limits the damage but doesn't remove it.
+
+Options:
+- **(a) Keep the rule as written** (any record with `event_time` = "unknown"). The question writer can skip these, but they stay open.
+- **(b) Skip background types (recommended).** No timeline gap for system_context, constraint, resolution_criterion, open_question or reflection. The list goes in `capture.yaml` so you can edit it. Situation, assumption and the event types (observation, cue, hypothesis, evidence, decision, action, alternative, turning_point, outcome) still get one.
+
+This changes a gap rule, so it needs your OK. Until then the rule stays as written.
 
 The original questions, kept for the record:
 
