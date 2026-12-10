@@ -8,6 +8,7 @@ from pathlib import Path
 from capture.config import CaptureConfig, load_capture_config
 from capture.extractor import Extractor
 from capture.merge import Merge
+from capture.pair_checker import PairChecker
 from capture.pipeline import CapturePipeline
 from capture.proposals import ProposalMerge
 from capture.specialists import CaseLinker, QuestionWriter, TurningPointDetector
@@ -61,7 +62,9 @@ def build_capture(
     proposal_merge = ProposalMerge(store, supervisor, config.questions)
     turning_points = TurningPointDetector(llm, store, supervisor, merge)
     question_writer = QuestionWriter(llm, supervisor, proposal_merge, config)
-    pipeline = CapturePipeline(store, merge, Extractor(llm), config, supervisor, turning_points, question_writer)
+    pair_checker = PairChecker(llm, store, config.pair_check)
+    pipeline = CapturePipeline(store, merge, Extractor(llm), config, supervisor, turning_points, question_writer,
+                               pair_checker)
     return CaptureApp(
         config, models, store, call_log, llm, embedder, summarizer, merge, pipeline, supervisor, proposal_merge,
         turning_points=turning_points, question_writer=question_writer,

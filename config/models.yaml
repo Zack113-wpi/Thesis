@@ -34,8 +34,7 @@ agents:
   tutor.responder: cheap
   tutor.leak_judge: cheap
   tutor.sim_novice: cheap
-  # Experiments (C6 decision support; not wired into either agent). See scripts/c6_experiments.py.
-  experiment.pair_checker: cheap        # Q16 option (b)
+  capture.pair_checker: cheap           # Q16: same / contradicts / different for record pairs
   harness.passage_selector: cheap       # C6 harness, matcher: llm (Q19); the measuring instrument, not an agent
   # Example of a full block (e.g. an open-weight model on an OpenAI-compatible host):
   # tutor.responder:

@@ -64,6 +64,12 @@ class LLMConfig(_Strict):
     validation_retries: int = Field(ge=0)
 
 
+class PairCheckConfig(_Strict):
+    enabled: bool
+    min_similarity: float = Field(ge=0.0, le=1.0)
+    top_k: int = Field(ge=1)
+
+
 class HarnessConfig(_Strict):
     rounds: int = Field(ge=1)
     matcher: Literal["embedding", "llm"]
@@ -81,6 +87,7 @@ class CaptureConfig(_Strict):
     summarizer: SummarizerConfig
     extractor: ExtractorConfig
     llm: LLMConfig
+    pair_check: PairCheckConfig
     harness: HarnessConfig
 
 

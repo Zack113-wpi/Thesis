@@ -11,11 +11,11 @@ A scenario directory holds:
 The synthetic expert answers each question with a scripted passage, verbatim, or
 "I don't recall that.". It never generates text, so it cannot invent facts. How it
 picks the passage is `harness.matcher` in capture.yaml:
-- embedding (PLAN.md C6): the passage closest to the question (best similarity to
-  the passage text or one of its `asked_as` lines); below `expert_match_threshold`
-  it doesn't recall;
-- llm (Q19): `harness.passage_selector` picks a passage ID or "none". Embedding
-  scores are still computed and reported.
+- llm (the default since Q19): `harness.passage_selector` picks a passage ID or
+  "none". Embedding scores are still computed and reported;
+- embedding (the original C6 method): the passage closest to the question (best
+  similarity to the passage text or one of its `asked_as` lines); below
+  `expert_match_threshold` it doesn't recall.
 
 After each round, each hidden item counts as recovered when a record added by
 the question loop (an answer or a specialist proposal), of a fitting type,
@@ -503,7 +503,8 @@ def write_report(app: CaptureApp, run: HarnessRun, cfg: HarnessConfig) -> str:
 
     L += ["## Q16: answer records and the closest earlier record", "",
           "Every record an answer added, with the most similar record from an earlier input (any item type), "
-          f"what Merge did (disputed at ≥ {app.config.merge.duplicate_threshold}, or a `revises` link), and the "
+          f"what Merge did (disputed as a near-duplicate at ≥ {app.config.merge.duplicate_threshold} or as a "
+          "restatement by the pair checker, a `revises` link, or a pair-checker `contradicts` link), and the "
           "questions later asked on gaps that point at it. Whether a record restates the earlier one is a manual "
           "call: no single similarity threshold separates restatements (C2 report).", "",
           "| Record | Type | Content | Closest earlier record (similarity) | Merge | Later questions on it |",
@@ -526,8 +527,14 @@ def write_report(app: CaptureApp, run: HarnessRun, cfg: HarnessConfig) -> str:
         else:
             closest = "–"
         revises = [x.target_id for x in r.relations if x.type.value == "revises"]
-        handled = "disputed" if r.status.value == "disputed" else (f"revises {', '.join(revises)}" if revises
-                                                                   else "–")
+        if r.status.value == "disputed":
+            handled = "disputed: " + store.get_status_history(r.record_id)[-1]["reason"]
+        else:
+            handled = f"revises {', '.join(revises)}" if revises else "–"
+        contradicted = [x.target_id for x in r.relations if x.type.value == "contradicts" and
+                        x.note.startswith("pair checker")]
+        if contradicted:
+            handled += f"; contradicts {', '.join(contradicted)}"
         L.append(f"| {r.record_id} | {r.item_type.value} | {r.content} | {closest} | {handled} | "
                  f"{', '.join(asked_on.get(r.record_id, [])) or '–'} |")
     L.append("")

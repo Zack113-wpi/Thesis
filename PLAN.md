@@ -7,8 +7,9 @@ Progress:
 - **C3 done:** 124 offline tests. On the C2 demo case (45 records) the rules open 30 gaps, and a second run opens none.
 - **C4 done:** 139 offline tests plus 2 live tests. Report: `reports/c4_2026-12-10.md`. Q17 decided (option b).
 - **C5 done:** 156 offline tests plus 3 live tests. Report: `reports/c5_2026-12-10.md`.
-- **C6 done:** 172 offline tests. Reports: `reports/c6_2026-12-10.md` (summary) plus one per live run. Q16 and Q18 are measured, and Q19 is new (§9).
-- Waiting for the go-ahead on C7 and decisions on Q16, Q18 and Q19.
+- **C6 done:** 172 offline tests. Reports: `reports/c6_2026-12-10.md` (summary) plus one per live run. Q16, Q18 and Q19 decided 2026-12-10 and applied before C7.
+- **C7 done:** 217 offline tests plus 5 live tests. Report: `reports/c7_2026-12-10.md`; API in `RETRIEVAL.md`. Harness run 3 with the final configuration: `reports/c6_2026-12-10_run3_final.md`.
+- Waiting for the go-ahead on T1. Q20 (§9) is new; it can wait until T6.
 Deadline: 2027-05-01.
 
 ---
@@ -54,6 +55,7 @@ capture/
   schema.py             Record, Relation, CandidateRecord, Gap, Question, enums
   store.py              SQL for inputs / records / relations / status / logs
   merge.py              validation, IDs, relations, sequence placement, similarity flags
+  pair_checker.py       Q16: is an input's new record a restatement of, or in conflict with, an earlier one?
   extractor.py  summarizer.py
   supervisor.py         context builders, gap rules, gap state
   specialists.py        turning-point detector, question writer, case linker (LLM calls)
@@ -71,7 +73,6 @@ tutor/
   sequencer.py  session.py (turn loop)  sim.py (simulated novices)  cli.py
 prompts/capture/*.md  prompts/tutor/*.md
 prompts/harness/*.md    the C6 harness's passage selector (measuring instrument, not an agent)
-prompts/experiment/*.md decision-support experiments, not wired in (scripts/c6_experiments.py)
 data/
   inputs/               expert documents and transcripts
   cases/                synthetic cases, hidden full stories, fixtures
@@ -79,7 +80,7 @@ data/
   db/                   capture.db, tutor.db (gitignored)
 reports/                harness and simulation reports (committed)
 scripts/                demo runners behind the reports
-tests/                  unit tests; fakes.py (FakeLLM, FakeEmbedder); live tests marked
+tests/                  unit tests; fakes.py (FakeLLM, FakeEmbedder); case_fixture.py (restores a `capture export`); live tests marked
 ```
 
 ---
@@ -183,11 +184,18 @@ The record ID is included so LLM outputs can point at records. The tutor gate us
    - Every placement is logged.
 5. **Similarity check.** Cosine similarity is computed against records of the same item type in the same case. At or above `duplicate_threshold`, the record is marked `disputed` and the pair is logged (see Q1). Nothing is deleted.
 6. **Write** in one transaction, then run the summarizer for that case.
+7. **Pair check (Q16).** The pair checker (cheap LLM) compares each new record from a document, transcript or answer with up to 3 similar records from earlier inputs (cosine ≥ 0.5, any type). Merge applies the verdict:
+   - *same*: the new record is marked `disputed`, reason "restates Rx (pair checker: …)";
+   - *contradicts*: a `contradicts` relation is added;
+   - *different*: nothing changes.
+
+   Every verdict is logged.
 
 ### Gap rules
 As specified, with the agreed readings:
 - **missing_cue (Q4):** a decision or action with no *earlier* cue or observation linked to it by `led_to` (or `supports`).
-- **timeline_gap (Q5):** (a) `event_time` = "unknown", or (b) two records with the same non-unknown `event_time` that came from different inputs. At most `max_timing_questions_per_round` timing questions per round.
+- **timeline_gap (Q5):** (a) `event_time` = "unknown", or (b) two records with the same non-unknown `event_time` that came from different inputs. At most `max_timing_questions_per_round` timing questions per round. No gap for the background types in `timeline_gap_skip_types` (Q17).
+- **Disputed records (Q16):** no gap involves a disputed record, and a disputed record doesn't fill missing_section. Links *from* a disputed record still count.
 
 A gap is identified by a fingerprint of its rule plus its record IDs, so re-running the rules never duplicates gaps or re-asks answered ones. Each gap stores the record it points to (`target_record_id`, "none" for missing_section), which answer placement uses.
 
@@ -204,7 +212,11 @@ Merge validates their proposals:
 - A linker relation must point to a turning point in another case and give a non-empty reason.
 
 ### Retrieval
-The specified functions, plus `get_records(record_ids)`: the tutor needs held-back records' text at reveal time and for the leak checker. Functions return Pydantic models over a read-only connection.
+Built at C7 and documented in `RETRIEVAL.md`:
+- The specified functions, plus `get_records(record_ids)`. The tutor needs held-back records' text at reveal time and for the leak checker.
+- They are methods of `CaptureReader`, which holds a `mode=ro` connection with `query_only` set.
+- They return frozen Pydantic views defined in `retrieval.py`.
+- Records come with their current status and its reason, so disputed records can be shown as disputed.
 
 ---
 
@@ -301,7 +313,10 @@ This formalizes the spec's rules. The order and the phase conditions are my read
   | `answer_placement` | per gap type, as in §5 |
   | `timeline_gap_skip_types` | system_context, constraint, resolution_criterion, open_question, reflection (Q17) |
   | `harness.rounds` | 3 |
-  | `harness.matcher` | embedding (Q19) |
+  | `pair_check.enabled` | true (Q16) |
+  | `pair_check.min_similarity` | 0.5 |
+  | `pair_check.top_k` | 3 |
+  | `harness.matcher` | llm (Q19) |
   | `harness.expert_match_threshold` | 0.55 |
   | `harness.recovery_threshold` | 0.65 |
   | `harness.near_miss_floor` | 0.50 |
@@ -378,7 +393,7 @@ Build order: C1 → C7, then T1 → T8. I stop after each milestone with test re
   - `first_pass.md`: the account that leaves things out.
   - `full_story.yaml`: hidden cues, alternatives and turning points, each with a scripted answer passage.
   - `answer_key.yaml`
-- A synthetic expert answers each question with the scripted passage closest to it by embedding. With no match, it says "I don't recall that." It never role-plays, so it can't invent facts.
+- A synthetic expert answers each question with the scripted passage closest to it by embedding. With no match, it says "I don't recall that." It never role-plays, so it can't invent facts. (Since Q19 the default matcher is an LLM that picks a passage ID or none; the passage is still given verbatim.)
 - Three rounds run, and `reports/c6_<date>.md` lists each hidden item as recovered or not, per round. A match above the similarity threshold counts as recovered and is listed for your manual check. The report also gives questions asked, tokens and cost.
 
 **C7. Retrieval.** Done when:
@@ -460,7 +475,7 @@ Q1–Q7 are settled as listed, with the refinements from the 2026-12-09 discussi
 
 Q8–Q15 use the defaults below. I'll flag them again before T2 in case anything learned by then changes them.
 
-**Q16 (raised at C2; decide by C6). Duplicates and contradictions between inputs.**
+**Q16 (raised at C2; decide by C6). Duplicates and contradictions between inputs. Decided 2026-12-10: (b) with the gap-rule change (rules skip disputed records).**
 
 With the real embedding model, the same idea told twice scored 0.55–0.72, while two different observations scored 0.57. The C2 report has the details. So no single threshold separates restatements from different records. At 0.92, only near-verbatim copies are flagged, and restatements go in unlinked. That includes one turning point told with different triggers in the report and the interview.
 
@@ -488,7 +503,7 @@ Options:
 
 This changes a gap rule, so it needs your OK. Until then the rule stays as written.
 
-**Q18 (raised at C4; decide by C6). Questions the records partly answer.**
+**Q18 (raised at C4; decide by C6). Questions the records partly answer. Decided 2026-12-10: (a).**
 
 On the C2 demo case, the question writer asked what led to the pump change, though the report's cue (high case drain flow with hot oil) explains it. The extractor linked that cue to the turning point (`triggered`) and not to the action (`led_to`), so missing_cue fires. Options:
 - **(a) Leave it.** The expert answers quickly; the cost is one question slot.
@@ -503,7 +518,7 @@ I'll count how often this happens on the C6 harness case before you decide.
 
 (b) and (c) wouldn't touch either cause. **Recommendation now: (a).** The Q16 fix should remove most of these questions.
 
-**Q19 (raised at C6). How the synthetic expert picks its passage.**
+**Q19 (raised at C6). How the synthetic expert picks its passage. Decided 2026-12-10: (b).**
 
 C6 specifies matching by embedding. On run 1's real questions it served a passage that doesn't answer the question 5 times out of 15. The question writer's questions open with a timeline anchor ("After the setpoint change, …"), and the embedding follows the anchor rather than the ask. Three of these mistakes lost hidden items outright: the questions asked for them, but the answers never told them.
 
@@ -521,6 +536,33 @@ It costs about $0.001 per question.
 Options:
 - **(a)** Keep `matcher: embedding` and read recovery as a lower bound.
 - **(b) Make `matcher: llm` the default (recommended).** Both stay in `capture.yaml`, and the report names the one that ran.
+
+**Q20 (raised at C7). A restatement that adds a detail. Open; decide by T6.**
+
+**What happens now.** Under Q16 as decided, the pair checker calls a record "same" when it restates an earlier one, even when it adds a detail. The prompt says so, and the C6 experiment's hand labels counted such pairs as restatements. The record is then:
+- marked `disputed`, with the reason "restates Rx (pair checker: … the new record adds …)";
+- skipped by the gap rules;
+- shown to the novice as disputed.
+
+**Run 3** (`reports/c6_2026-12-10_run3_final.md`) had 14 "same" calls. 8 were plain restatements. The other 6 added something the earlier record lacks:
+
+| Record | Detail it adds |
+| --- | --- |
+| R31 | The alarm came "during the overnight low-demand period". This is the low-flow clue; R9 only gives 02:00. |
+| R30 | The setpoint change "could be done that afternoon from the control room". This is why that option was chosen; R30 `led_to` R19. |
+| R33 | Vibration stayed under 1.0 mm/s for the full 24-hour check. |
+| R42 | The drop was from about 2.4 to 1.6 mm/s within a minute. |
+| R50 | The date. |
+| R54 | The throttle test's exact times. |
+
+Nothing is lost: the records are stored, and retrieval returns them with their status and reason. But showing a novice true details as "disputed" is misleading.
+
+Options:
+- **(a) Leave it.** The tutor shows these records as disputed with their reason, and the lesson compiler (T6) can read the reason.
+- **(b) Tighten "same" (recommended, after measuring).** In the prompt, "same" would mean the new record adds nothing; one that adds a detail is "different". This is a prompt change only. The cost: those records stay active, so they can open gaps again. R30 and R33 have no time, so timeline_gap would fire, bringing back some of the re-asks Q16 removed. I would measure first: re-run the C6 pair experiment with the new prompt (about $0.01), then a harness run 4 (about $0.20).
+- **(c) A fourth verdict, "adds detail".** The new record stays active, and the gap rules skip it as they skip disputed records. This needs a new verdict and a way to mark the pair. `revises` doesn't fit: it would mark the earlier record revised, which is wrong when the types differ (R30 is an observation, R19 a decision). So (c) means a new relation type, or a gap rule that reads the merge log. Both are schema or rule changes.
+
+T1–T5 don't depend on this decision.
 
 The original questions, kept for the record:
 
@@ -609,4 +651,23 @@ Added while building C6:
 - **What counts as recovered:** only records added by the question loop (answers and specialist proposals) of a fitting type. A first-pass record can't count. The best first-pass match is reported, to show the item really was missing.
 - **Answer-key corrections are disclosed** in comments in `answer_key.yaml` and in the report (H10's key; `evidence` added to the cue types). Thresholds stayed fixed.
 - **Harness calls are logged** as `harness.embeddings` and `harness.passage_selector`, so the cost table separates the instrument from the system. `cost_report` also takes a call-ID range, to price each round.
-- **Experiments** for open decisions (`scripts/c6_experiments.py`) read hand-labelled inputs committed under `data/cases/pump_low_flow/experiments/`, labelled before any checker ran. Their agents are under `experiment.*` in `models.yaml` and are not wired into either agent.
+- **Experiments** for open decisions (`scripts/c6_experiments.py`) read hand-labelled inputs committed under `data/cases/pump_low_flow/experiments/`, labelled before any checker ran. Their agents were under `experiment.*` in `models.yaml` and not wired into either agent. When Q16 was decided, the pair checker became `capture.pair_checker`, and the script now uses that agent.
+
+Added while building C7 (and applying Q16 and Q19):
+- **Pair checker scope (Q16):**
+  - It runs after Merge for documents, transcripts and answers, not for specialist proposals.
+  - Each new, non-disputed record is paired with up to `pair_check.top_k` records from earlier inputs, of any type, at cosine ≥ `pair_check.min_similarity`. Pairs already joined by `revises` or `contradicts` are skipped.
+  - A record's pairs are checked most similar first, stopping at the first "same".
+  - A failed call changes nothing.
+- **Pair-check log:** every verdict goes to `merge_log` (`pair_same`, `pair_contradicts`, `pair_different`, `pair_failed`, `pair_check_dropped`) with the LLM call ID. It doesn't go to the proposals table, because these are Merge's decisions about records, not specialist proposals.
+- **Test double:** `FakeBackend` answers `capture.pair_checker` with "different" unless a test scripts it. Tests that don't care about the checker don't need to script it.
+- **Retrieval is a class:** the spec's functions are methods of `CaptureReader(path, embedder=None)`, which holds the read-only connection. Results are frozen views defined in `retrieval.py`, not the store's classes. The vocabulary enums are re-exported, so the tutor imports one module.
+- **Extra record fields:** `status_reason`, `confirmed_by_expert` and `referenced_by` (incoming relations). With these the tutor can say why a record is disputed, and see what supports a hypothesis, without another query.
+- **`has_turning_points`:** counts only active turning points (told by the expert, or confirmed by them). `turning_point_count` counts all of them.
+- **Search:** it needs the caller's embedder (the tutor's, which logs to `tutor.db`), and it refuses a store embedded with a different model.
+- **Filters:** values are checked against the vocabulary, and an empty list raises, so a typo can't silently return nothing.
+- **Test fixture:**
+  - Harness run 3's case is committed as a `capture export` (`data/cases/pump_low_flow/captured_run3.json`).
+  - `tests/case_fixture.py` restores it row by row, keeping its IDs and statuses, because re-running the agents would give a different case. Records are re-embedded with the test embedder.
+  - This is test-only code that writes without Merge. T6 may need the same restore for the compiler.
+- **`python -m capture.cli`** now runs the CLI. Before, it printed nothing; only the `capture` script worked.

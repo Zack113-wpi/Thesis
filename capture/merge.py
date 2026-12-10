@@ -339,6 +339,46 @@ class Merge:
         return MergeResult(input_id=input_id, case_id=case_id, created=[p.record_id for p in prepared],
                            rejected=rejected, disputed=disputed, temp_ids=temp_map)
 
+    def apply_pair_checks(self, input_id: str, checks: Iterable) -> dict[str, list[str]]:
+        """Apply the pair checker's verdicts on one input's records (Q16); log every verdict.
+
+        - same:        the new record -> disputed, "restates <earlier>" (unless it is already disputed or revised)
+        - contradicts: a `contradicts` link from the new record to the earlier one (unless one exists)
+        - different / failed: logged only
+        Returns {"disputed": [...record IDs], "contradicts": [...relation IDs]}.
+        """
+        out: dict[str, list[str]] = {"disputed": [], "contradicts": []}
+        with self.store.transaction():
+            for c in checks:
+                details = {"earlier": c.earlier_id, "similarity": round(c.similarity, 4), "note": c.note,
+                           "llm_call_id": c.llm_call_id}
+                record = self.store.get_record(c.new_id)
+                if record is None or record.input_id != input_id:
+                    details["dropped"] = "not a record of this input"
+                    self.store.log_merge(input_id, c.new_id, "pair_check_dropped", details)
+                    continue
+                if c.verdict == "same":
+                    if record.status in (Status.disputed, Status.revised):
+                        details["dropped"] = f"record is already {record.status.value}"
+                        self.store.log_merge(input_id, c.new_id, "pair_check_dropped", details)
+                        continue
+                    self.store.add_status_event(c.new_id, Status.disputed,
+                                                f"restates {c.earlier_id} (pair checker: {c.note})", input_id)
+                    out["disputed"].append(c.new_id)
+                elif c.verdict == "contradicts":
+                    existing = [r for r in self.store.get_relations(source_ids=[c.new_id])
+                                if r.type == RelationType.contradicts and r.target_id == c.earlier_id]
+                    if existing:
+                        details["dropped"] = f"already linked by {existing[0].relation_id}"
+                        self.store.log_merge(input_id, c.new_id, "pair_check_dropped", details)
+                        continue
+                    rel_id = self.store.insert_relation(c.new_id, RelationType.contradicts, c.earlier_id,
+                                                        TargetKind.record, f"pair checker: {c.note}", input_id)
+                    details["relation_id"] = rel_id
+                    out["contradicts"].append(rel_id)
+                self.store.log_merge(input_id, c.new_id, f"pair_{c.verdict}", details)
+        return out
+
     def confirm(self, input_id: str, confirmations: Iterable) -> list[dict]:
         """Apply the expert's verdicts on inferred records from one answer (Q3).
 

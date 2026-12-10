@@ -108,3 +108,24 @@ def test_expert_confirms_an_inferred_turning_point(tmp_path):
     assert (record.status, record.source) == ("active", "agent_inferred")
     assert capture.store.get_gap(gap.gap_id).state == "answered"
     assert {row["status"] for row in capture.call_log.rows()} == {"ok"}
+
+
+def test_pair_checker_flags_a_restatement_but_not_a_new_fact(tmp_path):
+    """Q16: a later input that restates a decision gets it disputed; a new constraint stays. Costs < $0.01."""
+    capture = build_capture(tmp_path / "capture.db")
+    capture.merge.on_merged = None
+    _hand_built_pump_case(capture)  # R9: raise the minimum-flow setpoint
+    t = {"source": "expert_testimony"}
+    second = ingest(capture.store, capture.merge, "pump", [
+        cand("n1", "action", "I had operations raise P-101's minimum-flow setpoint to 60 percent of design", **t),
+        cand("n2", "constraint", "The standby pump was in the workshop, so P-101 could not be shut down", **t),
+    ], kind="transcript")
+    checks = capture.pipeline.pair_checker.run("pump", second.input_id, second.created)
+    applied = capture.merge.apply_pair_checks(second.input_id, checks)
+    for c in checks:
+        print(f"\n{c.new_id} vs {c.earlier_id} ({c.similarity:.2f}): {c.verdict}. {c.note}")
+    assert ("R10", "R9", "same") in {(c.new_id, c.earlier_id, c.verdict) for c in checks}
+    assert applied["disputed"] == ["R10"]
+    assert capture.store.get_record("R10").status == "disputed"
+    assert capture.store.get_record("R11").status == "active"
+    assert {row["status"] for row in capture.call_log.rows()} == {"ok"}

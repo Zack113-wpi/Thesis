@@ -193,17 +193,24 @@ def rule_needs_confirmation(records: list[Record]) -> list[GapFinding]:
 
 
 def find_gaps(records: list[Record], config: GapsConfig | None = None) -> list[GapFinding]:
-    """All gap findings for a case's records (in timeline order), rule by rule."""
+    """All gap findings for a case's records (in timeline order), rule by rule.
+
+    Q16: no gap is opened on a disputed record (a restatement, near-duplicate or rejected inference),
+    and disputed records don't fill a missing section. Their links still count, so a disputed cue
+    that led to an action still explains it.
+    """
     config = config or GapsConfig()
-    return [
+    disputed = {r.record_id for r in records if r.status == Status.disputed}
+    findings = [
         *rule_missing_cue(records),
         *rule_untested_hypothesis(records),
         *rule_no_alternatives(records),
         *rule_timeline_gap(records, config.timeline_gap_skip_types),
         *rule_unstated_confidence(records),
-        *rule_missing_section(records),
+        *rule_missing_section([r for r in records if r.record_id not in disputed]),
         *rule_needs_confirmation(records),
     ]
+    return [f for f in findings if not disputed.intersection(f.record_ids)]
 
 
 # ---------------------------------------------------------------------------

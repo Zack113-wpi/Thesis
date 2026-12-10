@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from capture.config import CaptureConfig
 from capture.extractor import NEW_CASE, NOT_AN_ANSWER, Extractor, split_into_chunks
 from capture.merge import Merge
+from capture.pair_checker import PairCheck, PairChecker
 from capture.schema import NONE, GapRule, InputKind, Question
 from capture.specialists import QuestionRun, QuestionWriter, TurningPointDetector, TurningPointRun
 from capture.store import CaptureStore
@@ -31,7 +32,9 @@ class IngestResult:
     failed_chunks: int = 0  # extractor failed twice on these (see llm_calls)
     created: list[str] = field(default_factory=list)
     rejected: list[str] = field(default_factory=list)
-    disputed: list[str] = field(default_factory=list)
+    disputed: list[str] = field(default_factory=list)  # near-duplicates and pair-checker restatements
+    contradictions: list[str] = field(default_factory=list)  # relation IDs added by the pair checker (Q16)
+    pair_checks: list[PairCheck] = field(default_factory=list)
     confirmations: list[dict] = field(default_factory=list)  # answers only (Q3)
     gaps: GapUpdate | None = None
 
@@ -46,7 +49,8 @@ class RoundResult:
 
 class CapturePipeline:
     def __init__(self, store: CaptureStore, merge: Merge, extractor: Extractor, config: CaptureConfig,
-                 supervisor: Supervisor, turning_points: TurningPointDetector, question_writer: QuestionWriter):
+                 supervisor: Supervisor, turning_points: TurningPointDetector, question_writer: QuestionWriter,
+                 pair_checker: PairChecker | None = None):
         self.store = store
         self.merge = merge
         self.extractor = extractor
@@ -54,6 +58,7 @@ class CapturePipeline:
         self.supervisor = supervisor
         self.turning_points = turning_points
         self.question_writer = question_writer
+        self.pair_checker = pair_checker
 
     # -- inputs --------------------------------------------------------------
 
@@ -113,6 +118,12 @@ class CapturePipeline:
             result.created += merged.created
             result.rejected += merged.rejected
             result.disputed += merged.disputed
+            if self.pair_checker is not None:  # Q16: restatements and conflicts with earlier inputs
+                checks = self.pair_checker.run(case_id, input_id, merged.created)
+                applied = self.merge.apply_pair_checks(input_id, checks)
+                result.pair_checks += checks
+                result.disputed += applied["disputed"]
+                result.contradictions += applied["contradicts"]
             confirmations += extraction.confirmations
         if confirmations:
             result.confirmations = self.merge.confirm(input_id, confirmations)

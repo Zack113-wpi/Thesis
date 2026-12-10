@@ -1,6 +1,7 @@
 """C6 decision-support experiments (not wired into either agent).
 
-    python scripts/c6_experiments.py pairs     # Q16 option (b): an LLM pair checker on hand-labelled pairs
+    python scripts/c6_experiments.py pairs     # Q16 option (b): the pair checker (capture.pair_checker,
+                                               # adopted 2026-12-10) on hand-labelled pairs
     python scripts/c6_experiments.py selector  # Q19: synthetic-expert matching, embedding vs LLM choice
                                                # (harness.passage_selector, prompts/harness/passage_selector.md)
 
@@ -16,15 +17,14 @@ import sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from capture.config import load_capture_config  # noqa: E402
 from capture.harness import PassageSelector, SyntheticExpert, load_scenario  # noqa: E402
+from capture.pair_checker import PAIR_CHECKER, PairVerdict, render_for_pair  # noqa: E402
 from core.calllog import CallLogger  # noqa: E402
 from core.config import REPO_ROOT, load_env  # noqa: E402
 from core.costs import cost_report  # noqa: E402
@@ -37,26 +37,12 @@ SCENARIO = REPO_ROOT / "data/cases/pump_low_flow"
 EXPERIMENTS = SCENARIO / "experiments"
 
 
-class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class PairVerdict(_Strict):
-    verdict: Literal["same", "contradicts", "different"]
-    note: str
-
-
-def _render(r: dict) -> str:
-    raw = f" (raw: {r['raw_value']})" if r.get("raw_value") else ""
-    return f"{r['id']} [{r['type']}] {r['content']}{raw}"
-
-
 def pairs(llm: LLMClient) -> list[str]:
     data = yaml.safe_load((EXPERIMENTS / "run1_pairs.yaml").read_text(encoding="utf-8"))["pairs"]
     rows, confusion = [], Counter()
     for p in data:
-        res = llm.call("experiment.pair_checker", PairVerdict,
-                       {"earlier": _render(p["earlier"]), "new": _render(p["new"])},
+        res = llm.call(PAIR_CHECKER, PairVerdict,
+                       {"earlier": render_for_pair(p["earlier"]), "new": render_for_pair(p["new"])},
                        context={"purpose": "Q16 pair checker experiment"})
         got = res.value.verdict if res.value else "failed"
         confusion[(p["label"], got)] += 1

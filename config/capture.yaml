@@ -25,6 +25,15 @@ merge:
   opening_item_types: [situation, system_context, problem_formulation]
   early_section_types: [constraint, resolution_criterion]
 
+pair_check:
+  # Q16 (agreed 2026-12-10). After each document, transcript or answer is merged, an LLM pair checker
+  # (capture.pair_checker) compares every new record with the most similar earlier records of the case
+  # (from earlier inputs, any item type). Merge applies the verdicts: "same" marks the new record
+  # disputed ("restates Rx"); "contradicts" adds a contradicts link; "different" changes nothing.
+  enabled: true
+  min_similarity: 0.5   # pairs below this cosine are not checked
+  top_k: 3              # earlier records checked per new record (most similar first; stops at the first "same")
+
 gaps:
   # Q17 (agreed 2026-12-10): records of these types describe background, not events,
   # so an unknown event_time on them is not a timeline gap.
@@ -50,9 +59,10 @@ llm:
 harness:
   # C6 synthetic-expert harness (calibrated 2026-12-10 with text-embedding-3-small; see reports/c6_*.md).
   rounds: 3
-  # How the synthetic expert picks its passage: "embedding" (closest passage, PLAN.md C6) or "llm"
-  # (harness.passage_selector picks a passage ID or none; Q19). Either way the answer is the passage verbatim.
-  matcher: embedding
+  # How the synthetic expert picks its passage: "llm" (harness.passage_selector picks a passage ID or
+  # none; Q19, decided 2026-12-10) or "embedding" (closest passage, the original C6 method). Either way the
+  # answer is the passage verbatim.
+  matcher: llm
   expert_match_threshold: 0.55   # below this the synthetic expert says "I don't recall that."
   recovery_threshold: 0.65       # answer-key text vs a record of a fitting type added by the question loop
   near_miss_floor: 0.50          # best matches above this are listed for a manual check even when not recovered

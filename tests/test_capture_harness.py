@@ -264,7 +264,7 @@ def test_report_has_the_tables_and_the_q16_q18_measurements(harness_run):
     restated = run.qa[3].created[0]
     assert app.store.get_record(restated).status == "disputed"
     assert (f"| {restated} | observation | Vibration alarm on pump P-101 | R1 observation: Vibration alarm on "
-            "pump P-101 (1.00) | disputed | – |") in report
+            "pump P-101 (1.00) | disputed: near-duplicate of R1 | – |") in report
 
 
 def test_harness_with_the_llm_matcher(tmp_path):
@@ -289,5 +289,5 @@ def test_harness_with_the_llm_matcher(tmp_path):
 
 def test_harness_thresholds_are_in_config():
     cfg = load_capture_config().harness
-    assert cfg.rounds == 3 and cfg.matcher == "embedding"  # PLAN.md C6; "llm" is Q19
+    assert cfg.rounds == 3 and cfg.matcher == "llm"  # Q19
     assert 0 < cfg.near_miss_floor < cfg.recovery_threshold <= 1

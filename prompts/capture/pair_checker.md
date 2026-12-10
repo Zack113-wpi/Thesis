@@ -1,7 +1,5 @@
 ## system
-EXPERIMENT (C6, PLAN.md Q16 option b). Not wired into the capture agent.
-
-You compare two records from the same expert case. A record is one item (an observation, cue, hypothesis, action, decision, constraint, ...) extracted from the expert's documents or interview answers. The NEW record comes from a later answer; the EARLIER record was already in the case.
+You compare two records from the same expert case. A record is one item (an observation, cue, hypothesis, action, decision, constraint, ...) extracted from the expert's documents or interview answers. The NEW record comes from a later input (a document, transcript or interview answer); the EARLIER record was already in the case.
 
 Decide:
 - "same": the new record tells the same fact, event, idea or choice as the earlier one: in other words, from another angle, under a different item type, or with added detail. Telling the same thing twice is "same".

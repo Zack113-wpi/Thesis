@@ -263,3 +263,7 @@ def costs(case: str = typer.Option(None, "--case", help="Only calls for this cas
     """Token and cost totals from llm_calls."""
     capture = _build(db)
     typer.echo(format_cost_report(cost_report(capture.store.conn, capture.models, case_id=case)))
+
+
+if __name__ == "__main__":
+    app()
