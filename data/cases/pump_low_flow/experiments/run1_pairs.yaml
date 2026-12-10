@@ -1,0 +1,670 @@
+# Q16 pair-checker experiment, C6 run 1 (2026-12-10).
+# Every record added by an answer, paired with its 3 most similar earlier records at cosine >= 0.5
+# (text-embedding-3-small, any item type). label: hand-labelled BEFORE running the checker:
+# same = restates the earlier record (possibly adding detail); contradicts; different.
+pairs:
+- new:
+    id: R24
+    type: system_context
+    content: P-101 had been throttled back for days.
+  earlier:
+    id: R9
+    type: observation
+    content: The condition-monitoring system raised a vibration alarm on P-101 at about 02:00.
+  similarity: 0.501
+  label: different
+- new:
+    id: R25
+    type: action
+    content: After the laser alignment check, I looked at the flow meter.
+  earlier:
+    id: R15
+    type: evidence
+    content: The laser check showed that alignment was fine.
+  similarity: 0.677
+  label: different
+- new:
+    id: R25
+    type: action
+    content: After the laser alignment check, I looked at the flow meter.
+  earlier:
+    id: R12
+    type: action
+    content: The team did the laser alignment check.
+  similarity: 0.654
+  label: different
+- new:
+    id: R25
+    type: action
+    content: After the laser alignment check, I looked at the flow meter.
+  earlier:
+    id: R11
+    type: action
+    content: The technician asked for a laser alignment check when they came in at 07:00.
+  similarity: 0.597
+  label: different
+- new:
+    id: R26
+    type: observation
+    content: P-101 was only putting out about 110 m³/h, under a third of its 380 m³/h rating.
+    raw_value: about 110 m³/h
+  earlier:
+    id: R5
+    type: system_context
+    content: P-101 is rated at 380 m³/h.
+  similarity: 0.872
+  label: different
+- new:
+    id: R26
+    type: observation
+    content: P-101 was only putting out about 110 m³/h, under a third of its 380 m³/h rating.
+    raw_value: about 110 m³/h
+  earlier:
+    id: R3
+    type: system_context
+    content: P-101 is a 75 kW end-suction centrifugal pump.
+  similarity: 0.664
+  label: different
+- new:
+    id: R26
+    type: observation
+    content: P-101 was only putting out about 110 m³/h, under a third of its 380 m³/h rating.
+    raw_value: about 110 m³/h
+  earlier:
+    id: R2
+    type: system_context
+    content: P-101 is one of two raw-water pumps that feed the plant from the intake well.
+  similarity: 0.608
+  label: different
+- new:
+    id: R27
+    type: alternative
+    content: Fit a smaller impeller so P-101 suits the low flow; the expert considered this a proper fix.
+  earlier:
+    id: R3
+    type: system_context
+    content: P-101 is a 75 kW end-suction centrifugal pump.
+  similarity: 0.559
+  label: different
+- new:
+    id: R27
+    type: alternative
+    content: Fit a smaller impeller so P-101 suits the low flow; the expert considered this a proper fix.
+  earlier:
+    id: R18
+    type: decision
+    content: The technician asked operations to raise the P-101 minimum-flow setpoint to 60% of design flow, with excess flow
+      recirculated to the intake well.
+  similarity: 0.555
+  label: different
+- new:
+    id: R27
+    type: alternative
+    content: Fit a smaller impeller so P-101 suits the low flow; the expert considered this a proper fix.
+  earlier:
+    id: R26
+    type: observation
+    content: P-101 was only putting out about 110 m³/h, under a third of its 380 m³/h rating.
+    raw_value: about 110 m³/h
+  similarity: 0.523
+  label: different
+- new:
+    id: R28
+    type: alternative
+    content: Fit a variable-speed drive so P-101 suits the low flow; the expert considered this a proper fix.
+  earlier:
+    id: R18
+    type: decision
+    content: The technician asked operations to raise the P-101 minimum-flow setpoint to 60% of design flow, with excess flow
+      recirculated to the intake well.
+  similarity: 0.597
+  label: different
+- new:
+    id: R28
+    type: alternative
+    content: Fit a variable-speed drive so P-101 suits the low flow; the expert considered this a proper fix.
+  earlier:
+    id: R3
+    type: system_context
+    content: P-101 is a 75 kW end-suction centrifugal pump.
+  similarity: 0.537
+  label: different
+- new:
+    id: R28
+    type: alternative
+    content: Fit a variable-speed drive so P-101 suits the low flow; the expert considered this a proper fix.
+  earlier:
+    id: R26
+    type: observation
+    content: P-101 was only putting out about 110 m³/h, under a third of its 380 m³/h rating.
+    raw_value: about 110 m³/h
+  similarity: 0.509
+  label: different
+- new:
+    id: R29
+    type: constraint
+    content: Either a smaller impeller or a variable-speed drive meant shutting P-101 down.
+  earlier:
+    id: R3
+    type: system_context
+    content: P-101 is a 75 kW end-suction centrifugal pump.
+  similarity: 0.599
+  label: different
+- new:
+    id: R29
+    type: constraint
+    content: Either a smaller impeller or a variable-speed drive meant shutting P-101 down.
+  earlier:
+    id: R24
+    type: system_context
+    content: P-101 had been throttled back for days.
+  similarity: 0.57
+  label: different
+- new:
+    id: R29
+    type: constraint
+    content: Either a smaller impeller or a variable-speed drive meant shutting P-101 down.
+  earlier:
+    id: R2
+    type: system_context
+    content: P-101 is one of two raw-water pumps that feed the plant from the intake well.
+  similarity: 0.559
+  label: different
+- new:
+    id: R31
+    type: evidence
+    content: Raising the minimum-flow setpoint and recirculating to the intake well could be done that afternoon from the
+      control room.
+  earlier:
+    id: R18
+    type: decision
+    content: The technician asked operations to raise the P-101 minimum-flow setpoint to 60% of design flow, with excess flow
+      recirculated to the intake well.
+  similarity: 0.711
+  label: different
+- new:
+    id: R31
+    type: evidence
+    content: Raising the minimum-flow setpoint and recirculating to the intake well could be done that afternoon from the
+      control room.
+  earlier:
+    id: R19
+    type: observation
+    content: Vibration stayed below 1.0 mm/s after the minimum-flow setpoint change.
+    raw_value: <1.0 mm/s
+  similarity: 0.501
+  label: different
+- new:
+    id: R32
+    type: cue
+    content: What made me suspect alignment was that the coupling had been replaced only two weeks before.
+  earlier:
+    id: R10
+    type: hypothesis
+    content: The technician suspected shaft misalignment because the coupling had just been replaced.
+  similarity: 0.761
+  label: same
+- new:
+    id: R32
+    type: cue
+    content: What made me suspect alignment was that the coupling had been replaced only two weeks before.
+  earlier:
+    id: R6
+    type: system_context
+    content: The coupling was replaced on 15 February.
+  similarity: 0.57
+  label: different
+- new:
+    id: R32
+    type: cue
+    content: What made me suspect alignment was that the coupling had been replaced only two weeks before.
+  earlier:
+    id: R15
+    type: evidence
+    content: The laser check showed that alignment was fine.
+  similarity: 0.558
+  label: different
+- new:
+    id: R33
+    type: hypothesis
+    content: I was fairly sure it was alignment, maybe 70 percent.
+  earlier:
+    id: R15
+    type: evidence
+    content: The laser check showed that alignment was fine.
+  similarity: 0.565
+  label: different
+- new:
+    id: R33
+    type: hypothesis
+    content: I was fairly sure it was alignment, maybe 70 percent.
+  earlier:
+    id: R12
+    type: action
+    content: The team did the laser alignment check.
+  similarity: 0.515
+  label: different
+- new:
+    id: R34
+    type: problem_formulation
+    content: After the alignment came back fine, I wasn't sure of anything for a while.
+  earlier:
+    id: R15
+    type: evidence
+    content: The laser check showed that alignment was fine.
+  similarity: 0.619
+  label: different
+- new:
+    id: R34
+    type: problem_formulation
+    content: After the alignment came back fine, I wasn't sure of anything for a while.
+  earlier:
+    id: R12
+    type: action
+    content: The team did the laser alignment check.
+  similarity: 0.544
+  label: different
+- new:
+    id: R34
+    type: problem_formulation
+    content: After the alignment came back fine, I wasn't sure of anything for a while.
+  earlier:
+    id: R10
+    type: hypothesis
+    content: The technician suspected shaft misalignment because the coupling had just been replaced.
+  similarity: 0.521
+  label: different
+- new:
+    id: R35
+    type: action
+    content: We recirculated the excess flow to the intake well.
+  earlier:
+    id: R18
+    type: decision
+    content: The technician asked operations to raise the P-101 minimum-flow setpoint to 60% of design flow, with excess flow
+      recirculated to the intake well.
+  similarity: 0.662
+  label: same
+- new:
+    id: R35
+    type: action
+    content: We recirculated the excess flow to the intake well.
+  earlier:
+    id: R31
+    type: evidence
+    content: Raising the minimum-flow setpoint and recirculating to the intake well could be done that afternoon from the
+      control room.
+  similarity: 0.649
+  label: different
+- new:
+    id: R39
+    type: observation
+    content: It didn't sound like a misaligned pump.
+  earlier:
+    id: R21
+    type: outcome
+    content: The pump has run normally since.
+  similarity: 0.513
+  label: different
+- new:
+    id: R40
+    type: hypothesis
+    content: Even after noting the noise, I still thought the coupling was the most likely problem because it had just been
+      replaced.
+  earlier:
+    id: R32
+    type: cue
+    content: What made me suspect alignment was that the coupling had been replaced only two weeks before.
+  similarity: 0.626
+  label: different
+- new:
+    id: R40
+    type: hypothesis
+    content: Even after noting the noise, I still thought the coupling was the most likely problem because it had just been
+      replaced.
+  earlier:
+    id: R10
+    type: hypothesis
+    content: The technician suspected shaft misalignment because the coupling had just been replaced.
+  similarity: 0.595
+  label: same
+- new:
+    id: R40
+    type: hypothesis
+    content: Even after noting the noise, I still thought the coupling was the most likely problem because it had just been
+      replaced.
+  earlier:
+    id: R6
+    type: system_context
+    content: The coupling was replaced on 15 February.
+  similarity: 0.541
+  label: different
+- new:
+    id: R41
+    type: observation
+    content: The laser alignment check on the coupling showed an offset of 0.02 mm, well inside tolerance.
+    raw_value: 0.02 mm
+  earlier:
+    id: R15
+    type: evidence
+    content: The laser check showed that alignment was fine.
+  similarity: 0.768
+  label: same
+- new:
+    id: R41
+    type: observation
+    content: The laser alignment check on the coupling showed an offset of 0.02 mm, well inside tolerance.
+    raw_value: 0.02 mm
+  earlier:
+    id: R12
+    type: action
+    content: The team did the laser alignment check.
+  similarity: 0.701
+  label: different
+- new:
+    id: R41
+    type: observation
+    content: The laser alignment check on the coupling showed an offset of 0.02 mm, well inside tolerance.
+    raw_value: 0.02 mm
+  earlier:
+    id: R13
+    type: observation
+    content: The offset was 0.02 mm.
+    raw_value: 0.02 mm
+  similarity: 0.669
+  label: same
+- new:
+    id: R42
+    type: action
+    content: I had operations raise P-101’s minimum-flow setpoint to 60 percent of design.
+  earlier:
+    id: R18
+    type: decision
+    content: The technician asked operations to raise the P-101 minimum-flow setpoint to 60% of design flow, with excess flow
+      recirculated to the intake well.
+  similarity: 0.834
+  label: same
+- new:
+    id: R42
+    type: action
+    content: I had operations raise P-101’s minimum-flow setpoint to 60 percent of design.
+  earlier:
+    id: R31
+    type: evidence
+    content: Raising the minimum-flow setpoint and recirculating to the intake well could be done that afternoon from the
+      control room.
+  similarity: 0.605
+  label: different
+- new:
+    id: R42
+    type: action
+    content: I had operations raise P-101’s minimum-flow setpoint to 60 percent of design.
+  earlier:
+    id: R28
+    type: alternative
+    content: Fit a variable-speed drive so P-101 suits the low flow; the expert considered this a proper fix.
+  similarity: 0.575
+  label: different
+- new:
+    id: R43
+    type: action
+    content: I had operations send the extra flow back to the intake well.
+  earlier:
+    id: R35
+    type: action
+    content: We recirculated the excess flow to the intake well.
+  similarity: 0.749
+  label: same
+- new:
+    id: R43
+    type: action
+    content: I had operations send the extra flow back to the intake well.
+  earlier:
+    id: R18
+    type: decision
+    content: The technician asked operations to raise the P-101 minimum-flow setpoint to 60% of design flow, with excess flow
+      recirculated to the intake well.
+  similarity: 0.666
+  label: same
+- new:
+    id: R43
+    type: action
+    content: I had operations send the extra flow back to the intake well.
+  earlier:
+    id: R31
+    type: evidence
+    content: Raising the minimum-flow setpoint and recirculating to the intake well could be done that afternoon from the
+      control room.
+  similarity: 0.579
+  label: different
+- new:
+    id: R44
+    type: constraint
+    content: Operations could raise P-101’s minimum-flow setpoint and recirculate to the intake well from the control room
+      that afternoon.
+  earlier:
+    id: R31
+    type: evidence
+    content: Raising the minimum-flow setpoint and recirculating to the intake well could be done that afternoon from the
+      control room.
+  similarity: 0.85
+  label: same
+- new:
+    id: R44
+    type: constraint
+    content: Operations could raise P-101’s minimum-flow setpoint and recirculate to the intake well from the control room
+      that afternoon.
+  earlier:
+    id: R18
+    type: decision
+    content: The technician asked operations to raise the P-101 minimum-flow setpoint to 60% of design flow, with excess flow
+      recirculated to the intake well.
+  similarity: 0.83
+  label: different
+- new:
+    id: R44
+    type: constraint
+    content: Operations could raise P-101’s minimum-flow setpoint and recirculate to the intake well from the control room
+      that afternoon.
+  earlier:
+    id: R42
+    type: action
+    content: I had operations raise P-101’s minimum-flow setpoint to 60 percent of design.
+  similarity: 0.761
+  label: different
+- new:
+    id: R45
+    type: reflection
+    content: Looking back, the proper fix would have been to make P-101 suit the low flow, either with a smaller impeller
+      or with a variable-speed drive.
+  earlier:
+    id: R28
+    type: alternative
+    content: Fit a variable-speed drive so P-101 suits the low flow; the expert considered this a proper fix.
+  similarity: 0.804
+  label: same
+- new:
+    id: R45
+    type: reflection
+    content: Looking back, the proper fix would have been to make P-101 suit the low flow, either with a smaller impeller
+      or with a variable-speed drive.
+  earlier:
+    id: R27
+    type: alternative
+    content: Fit a smaller impeller so P-101 suits the low flow; the expert considered this a proper fix.
+  similarity: 0.791
+  label: same
+- new:
+    id: R45
+    type: reflection
+    content: Looking back, the proper fix would have been to make P-101 suit the low flow, either with a smaller impeller
+      or with a variable-speed drive.
+  earlier:
+    id: R29
+    type: constraint
+    content: Either a smaller impeller or a variable-speed drive meant shutting P-101 down.
+  similarity: 0.738
+  label: different
+- new:
+    id: R46
+    type: system_context
+    content: The filter bed was out for media replacement.
+  earlier:
+    id: R22
+    type: situation
+    content: One filter bed was out for media replacement.
+  similarity: 0.97
+  label: same
+- new:
+    id: R46
+    type: system_context
+    content: The filter bed was out for media replacement.
+  earlier:
+    id: R23
+    type: situation
+    content: Plant demand was low because one filter bed was out.
+  similarity: 0.652
+  label: different
+- new:
+    id: R47
+    type: action
+    content: I stood next to the pump for a few minutes.
+  earlier:
+    id: R36
+    type: action
+    content: I stood next to the pump for a few minutes.
+  similarity: 1.0
+  label: same
+- new:
+    id: R48
+    type: evidence
+    content: The coupling had been replaced only two weeks before.
+  earlier:
+    id: R6
+    type: system_context
+    content: The coupling was replaced on 15 February.
+  similarity: 0.759
+  label: same
+- new:
+    id: R48
+    type: evidence
+    content: The coupling had been replaced only two weeks before.
+  earlier:
+    id: R32
+    type: cue
+    content: What made me suspect alignment was that the coupling had been replaced only two weeks before.
+  similarity: 0.715
+  label: same
+- new:
+    id: R48
+    type: evidence
+    content: The coupling had been replaced only two weeks before.
+  earlier:
+    id: R40
+    type: hypothesis
+    content: Even after noting the noise, I still thought the coupling was the most likely problem because it had just been
+      replaced.
+  similarity: 0.639
+  label: different
+- new:
+    id: R49
+    type: hypothesis
+    content: I was fairly sure it was alignment, maybe 70 percent.
+  earlier:
+    id: R33
+    type: hypothesis
+    content: I was fairly sure it was alignment, maybe 70 percent.
+  similarity: 1.0
+  label: same
+- new:
+    id: R49
+    type: hypothesis
+    content: I was fairly sure it was alignment, maybe 70 percent.
+  earlier:
+    id: R34
+    type: problem_formulation
+    content: After the alignment came back fine, I wasn't sure of anything for a while.
+  similarity: 0.668
+  label: different
+- new:
+    id: R49
+    type: hypothesis
+    content: I was fairly sure it was alignment, maybe 70 percent.
+  earlier:
+    id: R32
+    type: cue
+    content: What made me suspect alignment was that the coupling had been replaced only two weeks before.
+  similarity: 0.6
+  label: different
+- new:
+    id: R50
+    type: action
+    content: I had operations send the extra P-101 flow back to the intake well.
+  earlier:
+    id: R43
+    type: action
+    content: I had operations send the extra flow back to the intake well.
+  similarity: 0.874
+  label: same
+- new:
+    id: R50
+    type: action
+    content: I had operations send the extra P-101 flow back to the intake well.
+  earlier:
+    id: R18
+    type: decision
+    content: The technician asked operations to raise the P-101 minimum-flow setpoint to 60% of design flow, with excess flow
+      recirculated to the intake well.
+  similarity: 0.749
+  label: same
+- new:
+    id: R50
+    type: action
+    content: I had operations send the extra P-101 flow back to the intake well.
+  earlier:
+    id: R44
+    type: constraint
+    content: Operations could raise P-101’s minimum-flow setpoint and recirculate to the intake well from the control room
+      that afternoon.
+  similarity: 0.74
+  label: different
+- new:
+    id: R51
+    type: action
+    content: I stood next to the pump for a few minutes.
+  earlier:
+    id: R36
+    type: action
+    content: I stood next to the pump for a few minutes.
+  similarity: 1.0
+  label: same
+- new:
+    id: R51
+    type: action
+    content: I stood next to the pump for a few minutes.
+  earlier:
+    id: R47
+    type: action
+    content: I stood next to the pump for a few minutes.
+  similarity: 1.0
+  label: same
+- new:
+    id: R52
+    type: observation
+    content: It didn't sound like a misaligned pump.
+  earlier:
+    id: R39
+    type: observation
+    content: It didn't sound like a misaligned pump.
+  similarity: 1.0
+  label: same
+- new:
+    id: R52
+    type: observation
+    content: It didn't sound like a misaligned pump.
+  earlier:
+    id: R21
+    type: outcome
+    content: The pump has run normally since.
+  similarity: 0.513
+  label: different

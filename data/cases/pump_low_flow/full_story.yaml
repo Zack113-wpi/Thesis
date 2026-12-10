@@ -1,0 +1,179 @@
+# What the synthetic expert can say about the P-101 case.
+#
+# The harness answers each question with the passage closest to it by embedding,
+# or "I don't recall that." when nothing is close enough. A passage's score is the
+# best similarity of the question to its text or to one of its `asked_as` lines:
+# generic questions the passage answers, written with the scenario (an interview
+# index), not tuned to the question writer's output. Passages are given verbatim:
+# the synthetic expert never improvises.
+#
+# reveals: answer-key items the passage contains (H = hidden from the first pass,
+# K = already in the first pass, so the passage restates it).
+
+scenario: pump_low_flow
+case_id: pump-p101
+
+passages:
+  - id: noise
+    reveals: [H1]
+    asked_as:
+      - What did the pump sound like when you got to it?
+      - What did you notice at the pump itself before the alignment check?
+      - What did you see or hear that made you doubt it was mechanical?
+    text: >-
+      When I got to the pump that morning, before the alignment check, I stood next to it for a few
+      minutes. It didn't sound like a misaligned pump. There was a crackling noise, like gravel going
+      through the casing, and it came from the suction side. I noted it, but I still thought the
+      coupling was the most likely problem because it had just been replaced.
+
+  - id: valve
+    reveals: [H2]
+    asked_as:
+      - What did you notice that made you think it was not a mechanical problem?
+      - What happened right before you changed your mind about the cause?
+      - What made you move on from alignment once it came back fine?
+    text: >-
+      While we were packing up the alignment kit, around 11:00, an operator opened the discharge
+      valve a bit more to top up the clear-well. I was still watching the vibration readout, and it
+      dropped from about 2.4 to 1.6 mm/s within a minute. A misaligned coupling doesn't care how far
+      the valve is open.
+
+  - id: flow_meter
+    reveals: [H3]
+    asked_as:
+      - What did you notice right before you decided to run the throttle test?
+      - What made you look at flow?
+      - What was the pump's flow rate at the time?
+    text: >-
+      After that I looked at the flow meter. P-101 was only putting out about 110 m³/h, under a third
+      of its 380 m³/h rating. One filter bed was out for media replacement, so plant demand was low and
+      the pump had been throttled back for days. That is why I set up the throttle test.
+
+  - id: reframe
+    reveals: [H6]
+    asked_as:
+      - When did your understanding of the problem change, and how?
+      - Is that how your thinking changed?
+      - What did you do differently once you saw it as a flow problem?
+    text: >-
+      The valve was the point where I stopped treating it as a mechanical fault. Up to then I had been
+      working through alignment and the bearings. After that I saw it as the pump running too far back
+      on its curve, with recirculation inside the impeller. So instead of more mechanical checks I set
+      up the throttle test, to see whether the vibration followed the flow.
+
+  - id: bearings
+    reveals: [H4]
+    asked_as:
+      - What other causes did you consider for the vibration?
+      - Did you consider the bearings?
+      - What did you rule out, and how?
+    text: >-
+      Before the alignment result came back I also considered that the drive-end bearing was going.
+      I didn't order a bearing change, because the bearing temperature was normal at 42 °C and the
+      spectrum was broad-band noise, not the bearing defect frequencies.
+
+  - id: proper_fix
+    reveals: [H5]
+    asked_as:
+      - What other options did you consider instead of raising the minimum-flow setpoint?
+      - Why did you choose that fix over the alternatives?
+      - What would a permanent fix have been?
+    text: >-
+      The proper fix would have been a smaller impeller or a variable-speed drive, so the pump suits
+      the low flow. Both meant shutting the pump down and a capital request. Raising the minimum-flow
+      setpoint and recirculating to the intake well could be done that afternoon from the control room,
+      so that is what we did.
+
+  - id: standby_pump
+    reveals: [H7]
+    asked_as:
+      - What limits were you working under?
+      - Could you take the pump out of service?
+      - What constraints shaped what you could do?
+    text: >-
+      We couldn't take P-101 out of service. The standby pump, P-102, was in the workshop for a
+      mechanical seal repair, so P-101 was the only raw-water pump we had. Anything that needed a
+      shutdown was out.
+
+  - id: done_when
+    reveals: [H8]
+    asked_as:
+      - How did you know the problem was solved?
+      - What did you need to see before you could close the job?
+      - What was your criterion for calling it fixed?
+      - What did you need to see before you could call the pump back to normal?
+    text: >-
+      I wanted the vibration below 1.5 mm/s for a full 24 hours, including the overnight low-demand
+      period, because that is when it had alarmed. It stayed under 1.0, so I closed the job the next
+      afternoon.
+
+  - id: next_time
+    reveals: [H9]
+    asked_as:
+      - Looking back, what would you do differently next time?
+      - What did you learn from this case?
+      - What advice would you give someone facing the same problem?
+      - What would you do differently if the same alarm came in again?
+    text: >-
+      Next time I see vibration on a pump, I will check where it is running on its curve before I
+      touch the coupling. The flow meter reading was there all along. I lost most of a morning on
+      alignment.
+
+  - id: how_sure
+    reveals: [H10]
+    asked_as:
+      - How sure were you that it was misalignment?
+      - How confident were you in your first explanation?
+      - Why did you suspect misalignment first?
+      - What led you to ask for the alignment check?
+    text: >-
+      I was fairly sure it was alignment, maybe 70 percent, because the coupling had been replaced only
+      two weeks before. After the alignment came back fine I wasn't sure of anything for a while.
+
+  # Restatements of the first pass (for measuring duplicates and re-asked questions).
+  - id: alarm_again
+    reveals: [K1]
+    asked_as:
+      - What did the alarm show?
+      - When did the alarm come in?
+    text: >-
+      The alarm came in at about two in the morning. The drive-end bearing velocity had gone from 0.8
+      to 2.4 millimetres per second over about three hours.
+
+  - id: alignment_again
+    reveals: [K2]
+    asked_as:
+      - What did the alignment check show?
+      - What were the alignment results?
+    text: >-
+      We did a laser alignment check on the coupling at nine. The offset was 0.02 mm, well inside
+      tolerance.
+
+  - id: throttle_again
+    reveals: [K3]
+    asked_as:
+      - What did the throttle test show?
+      - What happened to the vibration at different flow rates?
+    text: >-
+      In the throttle test we ran it at three flow rates. Above about 60 percent of design flow the
+      vibration came down to 0.9.
+
+  - id: setpoint_again
+    reveals: [K4]
+    asked_as:
+      - What exactly did you change in the control system?
+      - What setpoint did you change, and to what?
+    text: >-
+      At three in the afternoon I had operations raise the minimum-flow setpoint to 60 percent of
+      design and send the extra back to the intake well.
+
+  - id: timeline
+    reveals: [K5]
+    asked_as:
+      - When did each step happen?
+      - In what order did things happen that day?
+      - What time was the throttle test?
+    text: >-
+      The alarm was at about 02:00 on 1 March. I came in at 07:00, the alignment check was at 09:00,
+      the valve thing was around 11:00, the throttle test ran from about 12:30 to 14:00, and the
+      setpoint change was at 15:00.

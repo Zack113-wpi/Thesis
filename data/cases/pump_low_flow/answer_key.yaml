@@ -1,0 +1,95 @@
+# What a complete capture of the P-101 case contains, for scoring the harness.
+#
+# hidden: left out of first_pass.md. An item counts as recovered when a record of
+#   one of `types` scores at or above the recovery threshold against `key`
+#   (embedding similarity of record content and key), and, for
+#   `stated_confidence: true`, carries a confidence other than "unstated".
+#   Every match is listed in the report for a manual check.
+# found_by: the gap rule expected to lead a question to it (for reading the
+#   report; not used in scoring).
+# known: first-pass facts the expert may restate when asked. Records extracted
+#   from those answers are restatements (Q16), and questions answered by them
+#   re-ask what the case already says (Q18).
+
+scenario: pump_low_flow
+case_id: pump-p101
+
+hidden:
+  # H1-H3 types: "evidence" added after C6 run 2 (2026-12-10). The extractor recorded the valve drop as
+  # evidence ("The vibration dropped when the valve opened further, but a misaligned coupling doesn't
+  # care how far the valve is open."), a fair way to record a cue that bears on a hypothesis.
+  - id: H1
+    kind: cue
+    types: [cue, observation, evidence]
+    key: Crackling noise like gravel in the casing on the suction side
+    found_by: missing_cue
+
+  - id: H2
+    kind: cue
+    types: [cue, observation, evidence]
+    key: Vibration dropped when the discharge valve was opened further
+    found_by: missing_cue
+
+  - id: H3
+    kind: cue
+    types: [cue, observation, evidence]
+    key: Flow was only about 110 m³/h, under a third of the 380 m³/h rating
+    found_by: missing_cue
+
+  - id: H4
+    kind: alternative
+    types: [alternative, hypothesis]
+    key: The drive-end bearing might be failing
+    found_by: untested_hypothesis
+
+  - id: H5
+    kind: alternative
+    types: [alternative]
+    key: Fit a smaller impeller or a variable-speed drive
+    found_by: no_alternatives
+
+  - id: H6
+    kind: turning_point
+    types: [turning_point]
+    key: Stopped treating it as a mechanical fault and saw it as low-flow recirculation
+    found_by: needs_confirmation
+
+  - id: H7
+    kind: constraint
+    types: [constraint]
+    key: P-101 could not be taken out of service because the standby pump was under repair
+    found_by: missing_section
+
+  - id: H8
+    kind: resolution_criterion
+    types: [resolution_criterion]
+    key: Vibration below 1.5 mm/s for 24 hours including the overnight low-demand period
+    found_by: missing_section
+
+  - id: H9
+    kind: reflection
+    types: [reflection]
+    key: Check where the pump runs on its curve before touching the coupling
+    found_by: missing_section
+
+  - id: H10
+    kind: confidence
+    types: [hypothesis]
+    # Changed after C6 run 1 (2026-12-10). The key was "Shaft misalignment at the coupling", which is the
+    # hypothesis the first pass already states, not the hidden confidence. Run 1's record "I was fairly sure
+    # it was alignment, maybe 70 percent." (confidence medium) scored 0.41 against it and 0.68 against this key.
+    key: Fairly sure, about 70 percent, that it was shaft misalignment at the coupling
+    stated_confidence: true  # the matching record must carry a confidence other than "unstated"
+    found_by: unstated_confidence
+
+known:
+  - id: K1
+    first_pass: Vibration alarm at about 02:00; drive-end velocity rose from 0.8 to 2.4 mm/s over about three hours
+  - id: K2
+    first_pass: Laser alignment check at 09:00; offset 0.02 mm, within tolerance
+  - id: K3
+    first_pass: Throttle test at three flow rates; above about 60 % of design flow vibration fell to 0.9 mm/s
+  - id: K4
+    first_pass: At 15:00 raised the minimum-flow setpoint to 60 % of design flow, recirculating to the intake well
+  - id: K5
+    first_pass: Times of the alarm, alignment check, throttle test and setpoint change

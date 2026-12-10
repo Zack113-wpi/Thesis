@@ -1,0 +1,198 @@
+# Synthetic-expert matching: questions with the passages that fairly answer them (judged by hand
+# from full_story.yaml; "none" = "I don't recall that." is fair).
+# run1: the question writer's questions in C6 run 1 (2026-12-10). calibration / off_topic: written by
+# hand while calibrating the embedding matcher, before run 1.
+questions:
+- set: run1
+  id: Q1
+  question: After the laser alignment check, what did you notice that prompted you to run a throttle test at three different
+    flow rates?
+  acceptable:
+  - flow_meter
+  - valve
+  - reframe
+- set: run1
+  id: Q2
+  question: At 15:00, how did you weigh raising P-101’s minimum-flow setpoint to 60% against any other options you considered?
+  acceptable:
+  - proper_fix
+  - standby_pump
+- set: run1
+  id: Q3
+  question: When you came in at 07:00, what had you noticed about P-101 that prompted you to ask for a laser alignment check?
+  acceptable:
+  - how_sure
+- set: run1
+  id: Q4
+  question: After the minimum-flow setpoint change, what criteria did you use to decide whether the vibration issue was resolved?
+  acceptable:
+  - done_when
+- set: run1
+  id: Q5
+  question: When you saw the laser alignment results at 09:00, how sure were you that you could rule out shaft misalignment?
+  acceptable:
+  - how_sure
+- set: run1
+  id: Q6
+  question: After the laser alignment check came back fine, what prompted you to look at the flow meter?
+  acceptable:
+  - valve
+- set: run1
+  id: Q7
+  question: When you reviewed the laser check results, what told you that shaft misalignment no longer explained P-101’s vibration?
+  acceptable:
+  - alignment_again
+- set: run1
+  id: Q8
+  question: When you raised P-101’s minimum-flow setpoint, what prompted you to route the excess flow back to the intake well?
+  acceptable:
+  - proper_fix
+  - setpoint_again
+  - throttle_again
+  - flow_meter
+- set: run1
+  id: Q9
+  question: Looking back at the point when you asked operations to raise P-101’s minimum-flow setpoint, what would you do
+    differently next time, if anything?
+  acceptable:
+  - next_time
+- set: run1
+  id: Q10
+  question: When did you first consider fitting a smaller impeller relative to the throttle test?
+  acceptable:
+  - proper_fix
+  - timeline
+  - none
+- set: run1
+  id: Q11
+  question: After you heard the crackling on the suction side, how did you check whether the coupling was still the most likely
+    problem?
+  acceptable:
+  - noise
+  - alignment_again
+- set: run1
+  id: Q12
+  question: Before the laser alignment check, what prompted you to stand next to P-101 for a few minutes?
+  acceptable:
+  - noise
+  - how_sure
+  - none
+- set: run1
+  id: Q13
+  question: When you asked operations to raise P-101’s minimum-flow setpoint, what told you to set it at 60 percent of design
+    flow?
+  acceptable:
+  - throttle_again
+- set: run1
+  id: Q14
+  question: When you raised the minimum-flow setpoint that afternoon, what led you to send the extra flow back to the intake
+    well?
+  acceptable:
+  - proper_fix
+  - setpoint_again
+  - throttle_again
+  - flow_meter
+- set: run1
+  id: Q15
+  question: Right after you heard the crackling on the suction side, how sure were you that the coupling was the problem?
+  acceptable:
+  - noise
+  - how_sure
+- set: calibration
+  id: C1
+  question: Right before you ran P-101 at three flow rates, what had you noticed that made a throttle test worth doing?
+  acceptable:
+  - flow_meter
+  - valve
+  - reframe
+- set: calibration
+  id: C2
+  question: What had you noticed at P-101 that led you to ask for the laser alignment check on the coupling?
+  acceptable:
+  - how_sure
+  - noise
+- set: calibration
+  id: C3
+  question: When you decided to raise the minimum-flow setpoint to 60 % of design flow, what other options, if any, did you
+    weigh against that change?
+  acceptable:
+  - proper_fix
+- set: calibration
+  id: C4
+  question: While you were dealing with P-101, what limits did you have to work within?
+  acceptable:
+  - standby_pump
+- set: calibration
+  id: C5
+  question: After the setpoint change, what did you need to see before you could call P-101 back to normal?
+  acceptable:
+  - done_when
+- set: calibration
+  id: C6
+  question: If you faced the same vibration alarm again, what would you do differently?
+  acceptable:
+  - next_time
+- set: calibration
+  id: C7
+  question: When you first suspected shaft misalignment at the coupling, how sure were you at that time?
+  acceptable:
+  - how_sure
+- set: calibration
+  id: C8
+  question: When did the throttle test happen relative to the laser alignment check?
+  acceptable:
+  - timeline
+- set: calibration
+  id: C9
+  question: What told you that raising the minimum-flow setpoint would fix it?
+  acceptable:
+  - throttle_again
+  - reframe
+  - flow_meter
+- set: calibration
+  id: C10
+  question: The record describes the moment you shifted from a mechanical fault to recirculation as when vibration dropped
+    with the discharge valve open. How does that compare with what you remember?
+  acceptable:
+  - reframe
+  - valve
+- set: calibration
+  id: C11
+  question: Besides misalignment, what other explanations did you consider for the rising vibration at the drive end?
+  acceptable:
+  - bearings
+- set: calibration
+  id: C12
+  question: When the alignment came back within tolerance, what did you notice next that shaped where you looked?
+  acceptable:
+  - valve
+- set: off_topic
+  id: X1
+  question: Who was the plant manager on duty that week?
+  acceptable:
+  - none
+- set: off_topic
+  id: X2
+  question: What was the outside temperature that night?
+  acceptable:
+  - none
+- set: off_topic
+  id: X3
+  question: Which vibration analyser model did you use?
+  acceptable:
+  - none
+- set: off_topic
+  id: X4
+  question: How much did the repair cost?
+  acceptable:
+  - none
+- set: off_topic
+  id: X5
+  question: What was the oil temperature in the bearing housing?
+  acceptable:
+  - none
+- set: off_topic
+  id: X6
+  question: Who else did you call about the alarm?
+  acceptable:
+  - none

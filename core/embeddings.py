@@ -46,7 +46,8 @@ class HashingEmbedder:
 class OpenAIEmbedder:
     """Embeddings from the model in config/models.yaml; every call is logged to llm_calls."""
 
-    def __init__(self, models, call_log=None, client=None):
+    def __init__(self, models, call_log=None, client=None, agent: str = "embeddings"):
+        """`agent` names the caller in llm_calls (the C6 harness logs as "harness.embeddings")."""
         from core.llm import make_openai_client
 
         provider = models.embedding_provider()
@@ -54,6 +55,7 @@ class OpenAIEmbedder:
         self.batch_size = models.embeddings.batch_size
         self.base_url = provider.base_url
         self.call_log = call_log
+        self.agent = agent
         self._client = client
         self._connect = lambda: make_openai_client(provider.base_url, provider.api_key_env, models.request)
 
@@ -70,7 +72,7 @@ class OpenAIEmbedder:
             vectors.extend(item.embedding for item in sorted(resp.data, key=lambda d: d.index))
             if self.call_log is not None:
                 self.call_log.log(
-                    agent="embeddings", model=self.model_name, base_url=self.base_url,
+                    agent=self.agent, model=self.model_name, base_url=self.base_url,
                     prompt_file="none", prompt_sha="none", messages=f'{{"texts": {len(batch)}}}',
                     raw_output=f"{len(resp.data)} vectors", parsed_output=None, status="ok", error="",
                     attempt=1, input_tokens=resp.usage.prompt_tokens, cached_tokens=0, output_tokens=0,

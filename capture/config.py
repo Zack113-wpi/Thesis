@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -63,6 +64,14 @@ class LLMConfig(_Strict):
     validation_retries: int = Field(ge=0)
 
 
+class HarnessConfig(_Strict):
+    rounds: int = Field(ge=1)
+    matcher: Literal["embedding", "llm"]
+    expert_match_threshold: float = Field(ge=0.0, le=1.0)
+    recovery_threshold: float = Field(ge=0.0, le=1.0)
+    near_miss_floor: float = Field(ge=0.0, le=1.0)
+
+
 class CaptureConfig(_Strict):
     db_path: str
     merge: MergeConfig
@@ -72,6 +81,7 @@ class CaptureConfig(_Strict):
     summarizer: SummarizerConfig
     extractor: ExtractorConfig
     llm: LLMConfig
+    harness: HarnessConfig
 
 
 def load_capture_config(path: str | Path = "capture.yaml") -> CaptureConfig:

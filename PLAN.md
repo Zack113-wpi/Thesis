@@ -7,7 +7,8 @@ Progress:
 - **C3 done:** 124 offline tests. On the C2 demo case (45 records) the rules open 30 gaps, and a second run opens none.
 - **C4 done:** 139 offline tests plus 2 live tests. Report: `reports/c4_2026-12-10.md`. Q17 decided (option b).
 - **C5 done:** 156 offline tests plus 3 live tests. Report: `reports/c5_2026-12-10.md`.
-- Waiting for the go-ahead on C6. Q16 and Q18 (§9) get measured there.
+- **C6 done:** 172 offline tests. Reports: `reports/c6_2026-12-10.md` (summary) plus one per live run. Q16 and Q18 are measured, and Q19 is new (§9).
+- Waiting for the go-ahead on C7 and decisions on Q16, Q18 and Q19.
 Deadline: 2027-05-01.
 
 ---
@@ -69,6 +70,8 @@ tutor/
   summarizer.py  memory.py  policy.py  gate.py  responder.py  leak.py
   sequencer.py  session.py (turn loop)  sim.py (simulated novices)  cli.py
 prompts/capture/*.md  prompts/tutor/*.md
+prompts/harness/*.md    the C6 harness's passage selector (measuring instrument, not an agent)
+prompts/experiment/*.md decision-support experiments, not wired in (scripts/c6_experiments.py)
 data/
   inputs/               expert documents and transcripts
   cases/                synthetic cases, hidden full stories, fixtures
@@ -296,6 +299,12 @@ This formalizes the spec's rules. The order and the phase conditions are my read
   | `validation_retries` | 1 |
   | `max_timing_questions_per_round` | 1 |
   | `answer_placement` | per gap type, as in §5 |
+  | `timeline_gap_skip_types` | system_context, constraint, resolution_criterion, open_question, reflection (Q17) |
+  | `harness.rounds` | 3 |
+  | `harness.matcher` | embedding (Q19) |
+  | `harness.expert_match_threshold` | 0.55 |
+  | `harness.recovery_threshold` | 0.65 |
+  | `harness.near_miss_floor` | 0.50 |
 
 - **`tutor.yaml`:**
 
@@ -462,6 +471,13 @@ Options:
 
 I'll measure (b) on the C6 harness case, where the duplicates are known, before you decide.
 
+*Measured at C6* (`reports/c6_2026-12-10.md`):
+- In run 1, 21 of the 63 candidate pairs (cosine ≥ 0.5) are restatements, labelled by hand. Restatements score 0.60–1.00 and different pairs 0.50–0.87. Merge flagged only the 4 identical ones.
+- Restated records opened gaps that took 6 of the 15 questions in run 1 and 1 of 15 in run 2.
+- Gap rules also fire on disputed duplicates, so marking a record `disputed` alone doesn't stop re-asks.
+- The (b) pair checker (cheap tier) found 20 of the 21 restatements. 20 of the 27 pairs it called "same" were right; the false calls are partial overlaps. It costs about $0.0001 per pair.
+- **Recommendation now:** (b), plus a gap-rule change (rules skip `disputed` records). On "same", the new record is marked disputed with the reason "restates Rx". The alternative is a `revises` link instead, plus a rule that a record inherits the links of the record it revises. Both change gap rules, so they need your OK.
+
 **Q17 (raised at C3). timeline_gap on records that have no time. Decided 2026-12-10: (b).**
 
 On the C2 demo case, 15 of the 30 gaps are timeline_gap, and 6 of those are on records with no event time to give: system context ("Press 4 is a 400-ton press"), a constraint and an open question. Asking when those "happened" wastes a question, and the gaps never close. The cap of 1 timing question per round limits the damage but doesn't remove it.
@@ -480,6 +496,31 @@ On the C2 demo case, the question writer asked what led to the pump change, thou
 - **(c) Widen missing_cue:** an action or decision also counts as explained when it is the behavior change of a turning point whose trigger is earlier. This changes a gap rule, and "is the behavior change of" needs a link that doesn't exist yet.
 
 I'll count how often this happens on the C6 harness case before you decide.
+
+*Measured at C6:* this mechanism (a cue linked to the turning point but not to the action) occurred **0 times** in two runs. The re-asks came from two other causes:
+- restated records (Q16);
+- new answer records not linked to related first-pass records (2 questions in run 2).
+
+(b) and (c) wouldn't touch either cause. **Recommendation now: (a).** The Q16 fix should remove most of these questions.
+
+**Q19 (raised at C6). How the synthetic expert picks its passage.**
+
+C6 specifies matching by embedding. On run 1's real questions it served a passage that doesn't answer the question 5 times out of 15. The question writer's questions open with a timeline anchor ("After the setpoint change, …"), and the embedding follows the anchor rather than the ask. Three of these mistakes lost hidden items outright: the questions asked for them, but the answers never told them.
+
+Experiment: a cheap-tier LLM only picks a passage ID or "none", and the passage is still given word for word, so nothing can be invented. It chose a fair passage for:
+
+| Question set | LLM choice | Embedding |
+| --- | --- | --- |
+| Run-1 questions (two runs) | 13/15 and 14/15 | 10/15 |
+| Calibration questions | 12/12 | 11/12 |
+| Off-topic questions refused | 6/6 | 4/6 |
+| Run 2's new questions | 15/15 | not measured |
+
+It costs about $0.001 per question.
+
+Options:
+- **(a)** Keep `matcher: embedding` and read recovery as a lower bound.
+- **(b) Make `matcher: llm` the default (recommended).** Both stay in `capture.yaml`, and the report names the one that ran.
 
 The original questions, kept for the record:
 
@@ -559,3 +600,13 @@ Added while building C5:
 - **Trace:** Merge stores the IDs of the LLM calls behind each record (every attempt) in its "created" log entry. For older records, trace finds the call by input, temp_id and content.
 - **Free-text times:** timeline_gap compares only ISO times, as agreed in Q5. C3 had compared identical free text by mistake.
 - **Vague-record flags:** a record is flagged once; a repeat in a later round is dropped and logged.
+
+Added while building C6:
+- **Interview index:** each scripted passage has `asked_as` lines, which are generic questions it answers. A passage's score is its best similarity to its text or to one of those lines. Without them, passage-text matching mismatched 6 of 12 calibration questions. The lines were written with the scenario, before any question-writer output, and were not tuned to it afterwards.
+- **Thresholds** (`capture.yaml` → `harness`):
+  - **0.55 expert match.** Off-topic questions scored 0.30–0.62 and on-topic ones mostly above 0.6.
+  - **0.65 recovery.** A record's own paraphrases of an item scored 0.68–0.97, and other items' phrasings at most 0.57 within the fitting types.
+- **What counts as recovered:** only records added by the question loop (answers and specialist proposals) of a fitting type. A first-pass record can't count. The best first-pass match is reported, to show the item really was missing.
+- **Answer-key corrections are disclosed** in comments in `answer_key.yaml` and in the report (H10's key; `evidence` added to the cue types). Thresholds stayed fixed.
+- **Harness calls are logged** as `harness.embeddings` and `harness.passage_selector`, so the cost table separates the instrument from the system. `cost_report` also takes a call-ID range, to price each round.
+- **Experiments** for open decisions (`scripts/c6_experiments.py`) read hand-labelled inputs committed under `data/cases/pump_low_flow/experiments/`, labelled before any checker ran. Their agents are under `experiment.*` in `models.yaml` and are not wired into either agent.

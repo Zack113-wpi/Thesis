@@ -46,3 +46,13 @@ extractor:
 
 llm:
   validation_retries: 1
+
+harness:
+  # C6 synthetic-expert harness (calibrated 2026-12-10 with text-embedding-3-small; see reports/c6_*.md).
+  rounds: 3
+  # How the synthetic expert picks its passage: "embedding" (closest passage, PLAN.md C6) or "llm"
+  # (harness.passage_selector picks a passage ID or none; Q19). Either way the answer is the passage verbatim.
+  matcher: embedding
+  expert_match_threshold: 0.55   # below this the synthetic expert says "I don't recall that."
+  recovery_threshold: 0.65       # answer-key text vs a record of a fitting type added by the question loop
+  near_miss_floor: 0.50          # best matches above this are listed for a manual check even when not recovered

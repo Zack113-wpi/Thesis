@@ -8,12 +8,16 @@ from core.model_config import ModelsConfig
 
 
 def cost_report(conn: sqlite3.Connection, models: ModelsConfig, case_id: str | None = None,
-                input_id: str | None = None, after_call_id: int | None = None) -> dict:
-    """Totals per agent and model; optionally one case, one input, or only calls after a given call_id."""
+                input_id: str | None = None, after_call_id: int | None = None,
+                up_to_call_id: int | None = None) -> dict:
+    """Totals per agent and model; optionally one case, one input, or a call_id range (after, up to)."""
     where, params = ["1=1"], []
     if after_call_id is not None:
         where.append("call_id > ?")
         params.append(after_call_id)
+    if up_to_call_id is not None:
+        where.append("call_id <= ?")
+        params.append(up_to_call_id)
     if case_id is not None:
         where.append("json_extract(context, '$.case_id') = ?")
         params.append(case_id)
