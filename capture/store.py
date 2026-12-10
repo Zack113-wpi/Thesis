@@ -438,8 +438,8 @@ class CaptureStore:
         with self.transaction():
             self._gap_event(gap_id, state, reason, input_id)
 
-    _GAP_SELECT = """SELECT g.*, (SELECT ge.state FROM gap_events ge WHERE ge.gap_id = g.gap_id
-                                  ORDER BY ge.event_id DESC LIMIT 1) AS state FROM gaps g"""
+    _GAP_STATE = "SELECT ge.state FROM gap_events ge WHERE ge.gap_id = {gap} ORDER BY ge.event_id DESC LIMIT 1"
+    _GAP_SELECT = f"SELECT g.*, ({_GAP_STATE.format(gap='g.gap_id')}) AS state FROM gaps g"
 
     @staticmethod
     def _gap(row) -> Gap:
@@ -499,6 +499,33 @@ class CaptureStore:
             sql, params = sql + " AND round = ?", params + [round]
         rows = self.conn.execute(sql + " ORDER BY round, rank", params).fetchall()
         return [Question(**dict(r)) for r in rows]
+
+    def answer_inputs(self, question_id: str) -> list[Input]:
+        rows = self.conn.execute("SELECT * FROM inputs WHERE kind = 'answer' AND question_id = ? ORDER BY rowid",
+                                 (question_id,)).fetchall()
+        return [Input(**dict(r)) for r in rows]
+
+    def pending_questions(self, case_id: str) -> list[Question]:
+        """Questions with no answer yet whose gap is still asked (a gap closed by other input
+        makes its question moot)."""
+        rows = self.conn.execute(
+            f"""SELECT q.* FROM questions q
+                WHERE q.case_id = ?
+                  AND NOT EXISTS (SELECT 1 FROM inputs i WHERE i.kind = 'answer' AND i.question_id = q.question_id)
+                  AND ({self._GAP_STATE.format(gap="q.gap_id")}) = 'asked'
+                ORDER BY q.round, q.rank""", (case_id,)).fetchall()
+        return [Question(**dict(r)) for r in rows]
+
+    def confirmed_record_ids(self, case_id: str) -> set[str]:
+        """Records an expert confirmed (Q3): shown as "agent_inferred · confirmed by expert"."""
+        rows = self.conn.execute(
+            """SELECT DISTINCT se.record_id FROM status_events se JOIN records r ON r.record_id = se.record_id
+               WHERE r.case_id = ? AND se.reason LIKE 'confirmed by expert%'""", (case_id,)).fetchall()
+        return {r["record_id"] for r in rows}
+
+    def get_inputs(self, case_id: str) -> list[Input]:
+        rows = self.conn.execute("SELECT * FROM inputs WHERE case_id = ? ORDER BY rowid", (case_id,)).fetchall()
+        return [Input(**dict(r)) for r in rows]
 
     def next_question_round(self, case_id: str) -> int:
         """1 + the highest round used by a question or a vague-record flag in the case."""

@@ -6,7 +6,8 @@ Progress:
 - **C2 done:** 99 offline tests plus 1 live test. Report: `reports/c2_2026-12-09.md`.
 - **C3 done:** 124 offline tests. On the C2 demo case (45 records) the rules open 30 gaps, and a second run opens none.
 - **C4 done:** 139 offline tests plus 2 live tests. Report: `reports/c4_2026-12-10.md`. Q17 decided (option b).
-- Waiting for the go-ahead on C5. Q16 and Q18 (§9) can wait until C6.
+- **C5 done:** 156 offline tests plus 3 live tests. Report: `reports/c5_2026-12-10.md`.
+- Waiting for the go-ahead on C6. Q16 and Q18 (§9) get measured there.
 Deadline: 2027-05-01.
 
 ---
@@ -56,7 +57,8 @@ capture/
   supervisor.py         context builders, gap rules, gap state
   specialists.py        turning-point detector, question writer, case linker (LLM calls)
   proposals.py          checks and writes questions, vague-record flags and links (code)
-  pipeline.py           ingest / questions / answer / link orchestration
+  pipeline.py           ingest / question round / answer orchestration
+  views.py              read-only show, gaps, trace and export for the CLI
   retrieval.py          read-only API for the tutor
   harness.py            C6 synthetic-expert harness
   cli.py
@@ -546,3 +548,14 @@ Added while building C4:
 - **Vague-record flags:** the record must be in the case; one flag per record per round.
 - **Links:** a link goes from this case's turning point to the other case's, with the reason as the relation note. The target must be in one of the cases the linker was shown, which is stricter than "another case" and catches made-up IDs that happen to exist. An existing link isn't added again.
 - **Costs:** `cost_report` can count only calls after a given call ID, so a report can price one run on a reused database.
+
+Added while building C5:
+- **Round order:** a new round runs the turning-point detector, then the gap rules, then the question writer, so inferred turning points get confirmation questions in the same round. The rules also re-run after every ingest and answer.
+- **Waiting questions:** `capture questions` shows the questions still waiting for an answer and writes a new round only when none are left, or with `--new-round`. A question whose gap was closed by other input no longer counts as waiting.
+- **Answered means answered:** the gap of an answered question is set to `answered` even when the answer adds no records ("I don't recall"), so it's never asked again.
+- **What the extractor gets for an answer:** the question, why it was asked (the gap's description) and the gap's records. For a needs_confirmation question, also which record IDs to give a verdict on.
+- **Confirmations (Q3):** checked by Merge. Only an answer to a needs_confirmation question can confirm, and only the records that question asked about, while they're still needs_confirmation; one verdict per record. `corrected` needs a record from the same answer that `revises` the old one. Verdicts that fail a check are dropped and logged.
+- **"Confirmed by expert"** is derived from the status history (a status event whose reason starts "confirmed by expert"). It shows wherever records are rendered: show, the summarizer and the specialists.
+- **Trace:** Merge stores the IDs of the LLM calls behind each record (every attempt) in its "created" log entry. For older records, trace finds the call by input, temp_id and content.
+- **Free-text times:** timeline_gap compares only ISO times, as agreed in Q5. C3 had compared identical free text by mistake.
+- **Vague-record flags:** a record is flagged once; a repeat in a later round is dropped and logged.

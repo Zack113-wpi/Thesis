@@ -12,8 +12,9 @@ inputs and timeline order. The agreed readings (PLAN.md §5, Q4/Q5) are:
 - missing_cue: a decision or action with no *earlier* cue or observation
   linked to it by `led_to` or `supports`.
 - timeline_gap: event_time "unknown", or neighbouring records with the same
-  event_time that came from different inputs. Records of the background types
-  in `gaps.timeline_gap_skip_types` are left out (Q17).
+  ISO event_time that came from different inputs (free-text times are not
+  compared). Records of the background types in `gaps.timeline_gap_skip_types`
+  are left out (Q17).
 """
 
 from __future__ import annotations
@@ -131,10 +132,9 @@ def rule_no_alternatives(records: list[Record]) -> list[GapFinding]:
 
 
 def _same_time(a: str, b: str) -> bool:
+    """Same ISO date or date-time, however written. Free-text times are never compared (Q5)."""
     ta, tb = parse_event_time(a), parse_event_time(b)
-    if ta is not None and tb is not None:
-        return ta == tb
-    return a.strip().lower() == b.strip().lower()
+    return ta is not None and ta == tb
 
 
 def rule_timeline_gap(records: list[Record], skip_types: Iterable[ItemType] = ()) -> list[GapFinding]:
@@ -144,8 +144,8 @@ def rule_timeline_gap(records: list[Record], skip_types: Iterable[ItemType] = ()
         GapFinding(GapRule.timeline_gap, (r.record_id,), r.record_id, f"When {_label(r)} happened is unknown.")
         for r in records if r.event_time == UNKNOWN
     ]
-    # Neighbouring records (in timeline order, among those sharing a time) from different inputs.
-    timed = [r for r in records if r.event_time != UNKNOWN]
+    # Neighbouring records (in timeline order, among those sharing an ISO time) from different inputs.
+    timed = [r for r in records if parse_event_time(r.event_time) is not None]
     groups: list[list[Record]] = []
     for r in timed:
         for group in groups:
@@ -270,13 +270,16 @@ class Supervisor:
     def turning_point_context(self, case_id: str) -> SpecialistContext:
         """Hypotheses, decisions, cues, actions, observations and evidence, in timeline order."""
         records = [r for r in self.store.get_case_records(case_id) if r.item_type in TURNING_POINT_TYPES]
-        text = "\n".join(render_record(i, r) for i, r in enumerate(records, start=1)) or "(no records)"
+        confirmed = self.store.confirmed_record_ids(case_id)
+        text = "\n".join(render_record(i, r, confirmed=r.record_id in confirmed)
+                         for i, r in enumerate(records, start=1)) or "(no records)"
         return SpecialistContext(self._summary(case_id), records, text)
 
     def question_writer_context(self, case_id: str, gaps: list[Gap] | None = None) -> SpecialistContext:
         """Each open gap with the records within ±window timeline positions of its records.
         Records are numbered by their position in the whole case timeline."""
         timeline = self.store.get_case_records(case_id)
+        confirmed = self.store.confirmed_record_ids(case_id)
         position = {r.record_id: i for i, r in enumerate(timeline)}
         window = self.config.questions.context_window
         gaps = self.open_gaps(case_id) if gaps is None else gaps
@@ -290,7 +293,7 @@ class Supervisor:
             for j in indices:
                 r = timeline[j]
                 shown[r.record_id] = r
-                first, *rest = render_record(j + 1, r).split("\n")
+                first, *rest = render_record(j + 1, r, confirmed=r.record_id in confirmed).split("\n")
                 mark = "   <- gap record" if r.record_id in gap.record_ids else ""
                 lines.extend(["  " + first + mark] + ["  " + line for line in rest])
             if not indices:
@@ -323,9 +326,11 @@ class Supervisor:
         sections, records = [], []
         for cid in [case_id] + list(other_case_ids):
             tps = [r for r in self.store.get_case_records(cid) if r.item_type == ItemType.turning_point]
+            confirmed = self.store.confirmed_record_ids(cid)
             records += tps
             title = "This case" if cid == case_id else "Other case"
-            body = "\n".join(render_record(i, r) for i, r in enumerate(tps, start=1)) or "(no turning points)"
+            body = "\n".join(render_record(i, r, confirmed=r.record_id in confirmed)
+                             for i, r in enumerate(tps, start=1)) or "(no turning points)"
             sections.append(f"{title}: {cid}\n{body}")
         return SpecialistContext(self._summary(case_id), records, "\n\n".join(sections))
 

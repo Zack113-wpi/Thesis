@@ -47,7 +47,14 @@ One record holds one thing: one observation, one hypothesis, one decision. Split
 List records in the order the events happened, as far as the input tells you; otherwise in the order the input mentions them.
 
 ## Answers to follow-up questions
-If the input answers a question, extract only what the answer adds. Link new records to existing records (by their IDs in the case summary or question context) when the answer refers to them.
+If the input answers a question, extract only what the answer adds. Link new records to existing records (by their IDs in the case summary or question context) when the answer refers to them. If the expert does not remember or cannot say, return no records.
+
+## Confirmations
+Some questions ask the expert to confirm records the system inferred; the question context then says which record IDs. For each of those records that the answer addresses, add one entry to confirmations:
+- "confirmed": the expert agrees it happened that way.
+- "rejected": the expert says it did not happen that way.
+- "corrected": the expert gives a different account. Also extract that account as a new record with a revises relation to the inferred record.
+The note says in a few words what the expert said. Leave out records the answer does not address. Do not extract a confirmed account again as a new record; extract only details the answer adds to it. For every other input, confirmations is [].
 
 ## user
 Input kind: {{input_kind}}

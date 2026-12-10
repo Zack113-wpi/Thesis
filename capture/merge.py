@@ -34,6 +34,7 @@ from capture.schema import (
     CandidateRecord,
     CandidateRelation,
     Gap,
+    GapRule,
     InputKind,
     ItemType,
     RelationType,
@@ -264,7 +265,10 @@ class Merge:
 
     # -- public --------------------------------------------------------------
 
-    def merge(self, input_id: str, candidates: Iterable[CandidateRecord | dict]) -> MergeResult:
+    def merge(self, input_id: str, candidates: Iterable[CandidateRecord | dict],
+              source_call_ids: list[int] | None = None) -> MergeResult:
+        """Validate, place and write one batch of candidates from one input. `source_call_ids` are
+        the LLM calls that proposed them (every attempt); they go into each "created" log entry."""
         inp = self.store.get_input(input_id)
         if inp is None:
             raise ValueError(f"unknown input {input_id!r}")
@@ -309,8 +313,10 @@ class Merge:
                        "recorded_time": recorded, "sequence": p.sequence}
                 self.store.insert_record(row, vec, self.embedder.model_name)
                 self.store.add_status_event(p.record_id, Status(p.fields["status"]), "initial", input_id)
-                logs.append((p.record_id, "created", {"temp_id": p.temp_id, "item_type": p.fields["item_type"],
-                                                      "status": p.fields["status"]}))
+                created = {"temp_id": p.temp_id, "item_type": p.fields["item_type"], "status": p.fields["status"]}
+                if source_call_ids:
+                    created["llm_call_ids"] = list(source_call_ids)
+                logs.append((p.record_id, "created", created))
                 if p.notes:
                     logs.append((p.record_id, "coerced", {"notes": p.notes}))
                 logs.append((p.record_id, "placed", p.placement))
@@ -332,6 +338,55 @@ class Merge:
             self.on_merged(case_id, input_id)
         return MergeResult(input_id=input_id, case_id=case_id, created=[p.record_id for p in prepared],
                            rejected=rejected, disputed=disputed, temp_ids=temp_map)
+
+    def confirm(self, input_id: str, confirmations: Iterable) -> list[dict]:
+        """Apply the expert's verdicts on inferred records from one answer (Q3).
+
+        Only an answer to a needs_confirmation question can confirm, and only the records that
+        question asked about, while they are still needs_confirmation:
+        - confirmed: status -> active (the source stays agent_inferred, so the provenance shows)
+        - rejected:  status -> disputed
+        - corrected: a record from this answer must `revises` it (Merge then set it to revised)
+        Every verdict is logged; ones that fail a check are dropped. Returns the log entries.
+        """
+        inp = self.store.get_input(input_id)
+        if inp is None:
+            raise ValueError(f"unknown input {input_id!r}")
+        gap = self._answer_gap(inp.kind, inp.question_id)
+        revised_by_answer = {r.target_id for r in self.store.get_relations()
+                             if r.input_id == input_id and r.type == RelationType.revises}
+        outcomes: list[dict] = []
+        seen: set[str] = set()
+        with self.store.transaction():
+            for c in confirmations:
+                record_id, verdict, note = c.record_id.strip(), c.verdict, c.note.strip()
+                record = self.store.get_record(record_id)
+                entry = {"record_id": record_id, "verdict": verdict, "note": note or NONE}
+                if gap is None or gap.rule != GapRule.needs_confirmation:
+                    entry["dropped"] = "the question was not a confirmation question"
+                elif record_id not in gap.record_ids:
+                    entry["dropped"] = "not a record the question asked about"
+                elif record_id in seen:
+                    entry["dropped"] = "second verdict on the same record"
+                elif verdict == "corrected":
+                    if record_id in revised_by_answer:
+                        entry["applied"] = "revised by a record from this answer"
+                    else:
+                        entry["dropped"] = "corrected, but no record from this answer revises it"
+                elif record is None or record.status != Status.needs_confirmation:
+                    entry["dropped"] = f"record is {record.status.value if record else 'missing'}, " \
+                                       "not needs_confirmation"
+                else:
+                    status, word = (Status.active, "confirmed") if verdict == "confirmed" else \
+                        (Status.disputed, "rejected")
+                    reason = f"{word} by expert in {input_id}" + (f": {note}" if note else "")
+                    self.store.add_status_event(record_id, status, reason, input_id)
+                    entry["applied"] = f"status -> {status.value}"
+                seen.add(record_id)
+                decision = "confirmation_dropped" if "dropped" in entry else f"expert_{verdict}"
+                self.store.log_merge(input_id, record_id or NONE, decision, entry)
+                outcomes.append({"decision": decision, **entry})
+        return outcomes
 
     # -- steps ---------------------------------------------------------------
 

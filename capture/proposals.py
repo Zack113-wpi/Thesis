@@ -13,7 +13,7 @@ Questions (PLAN §5):
 - each accepted question moves its gap to "asked".
 
 Vague-record flags: the record must be in this case and the reason must not be
-blank; one flag per record per round.
+blank; a record is flagged once (a repeat in a later round is dropped).
 
 Links: `similar_to` / `differs_from` from a turning point in this case to a
 turning point in one of the other cases the linker was shown, with a
@@ -137,7 +137,7 @@ class ProposalMerge:
             result.questions.append(self.store.get_question(question_id))
 
         case_records = {r.record_id for r in self.store.get_case_records(case_id)}
-        flagged: set[str] = set()
+        flagged = {f.record_id: f.round for f in self.store.get_vague_flags(case_id)}
         for f in flags:
             record_id, reason_text = f.record_id.strip(), f.reason.strip()
             if not reason_text:
@@ -145,9 +145,10 @@ class ProposalMerge:
             elif record_id not in case_records:
                 reason = "not a record in this case"
             elif record_id in flagged:
-                reason = "record already flagged this round"
+                when = "this round" if flagged[record_id] == result.round else f"in round {flagged[record_id]}"
+                reason = f"record already flagged {when}"
             else:
-                flagged.add(record_id)
+                flagged[record_id] = result.round
                 flag_id = self.store.add_vague_flag(case_id, record_id, reason_text, result.round, llm_call_id)
                 self.store.add_proposal(case_id, QUESTION_WRITER, ProposalKind.vague_flag, f.model_dump(),
                                         llm_call_id, ProposalOutcome.accepted, result_id=f"F{flag_id}")

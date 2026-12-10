@@ -189,6 +189,16 @@ def test_vague_record_flags_are_stored_with_their_round(app, backend, pump_gaps)
         "accepted", "rejected", "rejected", "rejected", "rejected"]
 
 
+def test_a_record_is_flagged_as_vague_only_once(app, backend, pump_gaps):
+    flag = {"record_id": "R4", "reason": "No reading or location given"}
+    backend.add(QW, {"questions": [q("G1")], "vague_records": [flag]},
+                {"questions": [q("G2")], "vague_records": [flag]})
+    app.question_writer.run(pump_gaps)
+    second = app.question_writer.run(pump_gaps)
+    assert second.round.flags == [] and second.round.rejected[0].reason == "record already flagged in round 1"
+    assert len(app.store.get_vague_flags(pump_gaps)) == 1
+
+
 def test_question_writer_prompt_gets_the_limits_and_skips_when_nothing_is_open(app, backend, pump_gaps):
     backend.add(QW, {"questions": [], "vague_records": []})
     app.question_writer.run(pump_gaps)

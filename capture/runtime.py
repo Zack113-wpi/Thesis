@@ -57,12 +57,13 @@ def build_capture(
     embedder = embedder or OpenAIEmbedder(models, call_log)
     summarizer = Summarizer(llm, store, config.summarizer.max_words)
     merge = Merge(store, embedder, config.merge, on_merged=summarizer.update)
-    pipeline = CapturePipeline(store, merge, Extractor(llm), config)
     supervisor = Supervisor(store, config, embedder)
     proposal_merge = ProposalMerge(store, supervisor, config.questions)
+    turning_points = TurningPointDetector(llm, store, supervisor, merge)
+    question_writer = QuestionWriter(llm, supervisor, proposal_merge, config)
+    pipeline = CapturePipeline(store, merge, Extractor(llm), config, supervisor, turning_points, question_writer)
     return CaptureApp(
         config, models, store, call_log, llm, embedder, summarizer, merge, pipeline, supervisor, proposal_merge,
-        turning_points=TurningPointDetector(llm, store, supervisor, merge),
-        question_writer=QuestionWriter(llm, supervisor, proposal_merge, config),
+        turning_points=turning_points, question_writer=question_writer,
         linker=CaseLinker(llm, store, supervisor, proposal_merge),
     )

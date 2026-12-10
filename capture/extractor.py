@@ -3,13 +3,19 @@
 Context: the input text, its kind, and the case summary (or "New case, no
 summary yet."). For an answer it also gets the question and the gap it targets.
 Merge validates every candidate; the extractor never writes anything.
+
+For an answer to a needs_confirmation question, it also returns the expert's
+verdict on each inferred record (Q3): confirmed, rejected or corrected. Merge
+checks and applies those too (`Merge.confirm`).
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from capture.schema import CandidateRecord, InputKind
 from core.llm import LLMClient
@@ -19,10 +25,29 @@ NEW_CASE = "New case, no summary yet."
 NOT_AN_ANSWER = "This input is not an answer to a follow-up question."
 
 
+class Confirmation(BaseModel):
+    """The expert's verdict on a record the system inferred (Q3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    record_id: str
+    verdict: Literal["confirmed", "rejected", "corrected"]
+    note: str
+
+
 class ExtractorOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     records: list[CandidateRecord]
+    # Sent to the API as required (strict schema); the default only lets older scripted outputs parse.
+    confirmations: list[Confirmation] = Field(default_factory=list)
+
+
+@dataclass
+class Extraction:
+    records: list[CandidateRecord]
+    confirmations: list[Confirmation]
+    call_ids: list[int] = field(default_factory=list)  # every attempt, last one is the accepted output
 
 
 def split_into_chunks(text: str, max_chars: int) -> list[str]:
@@ -71,8 +96,8 @@ class Extractor:
         case_summary: str,
         answer_context: str = NOT_AN_ANSWER,
         context: dict | None = None,
-    ) -> list[CandidateRecord] | None:
-        """Candidate records, or None if the model failed twice (logged in llm_calls)."""
+    ) -> Extraction | None:
+        """Candidate records (and confirmations), or None if the model failed twice (logged in llm_calls)."""
         result = self.llm.call(
             AGENT,
             ExtractorOutput,
@@ -80,4 +105,6 @@ class Extractor:
              "answer_context": answer_context},
             context=context,
         )
-        return result.value.records if result.value is not None else None
+        if result.value is None:
+            return None
+        return Extraction(result.value.records, result.value.confirmations, result.call_ids)

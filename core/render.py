@@ -10,8 +10,11 @@ from __future__ import annotations
 from typing import Iterable
 
 
-def render_record(n: int, r, new: bool = False) -> str:
-    head = f"{n}. [{r.record_id} · {r.item_type} · {r.source} · confidence: {r.confidence} · {r.status}]"
+def render_record(n: int, r, new: bool = False, confirmed: bool = False) -> str:
+    """`confirmed`: an agent-inferred record the expert confirmed keeps its source and is shown
+    as "agent_inferred · confirmed by expert" (Q3)."""
+    source = f"{r.source} · confirmed by expert" if confirmed else f"{r.source}"
+    head = f"{n}. [{r.record_id} · {r.item_type} · {source} · confidence: {r.confidence} · {r.status}]"
     text = r.content
     if r.raw_value not in ("none", "n/a"):
         text += f" (raw: {r.raw_value})"
@@ -29,7 +32,7 @@ def render_record(n: int, r, new: bool = False) -> str:
     return line
 
 
-def render_records(records: Iterable, new_ids: Iterable[str] = ()) -> str:
-    new = set(new_ids)
-    lines = [render_record(i, r, r.record_id in new) for i, r in enumerate(records, start=1)]
+def render_records(records: Iterable, new_ids: Iterable[str] = (), confirmed_ids: Iterable[str] = ()) -> str:
+    new, confirmed = set(new_ids), set(confirmed_ids)
+    lines = [render_record(i, r, r.record_id in new, r.record_id in confirmed) for i, r in enumerate(records, start=1)]
     return "\n".join(lines) if lines else "(no records yet)"

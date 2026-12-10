@@ -7,6 +7,8 @@ import pytest
 
 from capture.runtime import build_capture
 from core.config import REPO_ROOT, load_env
+from core.render import render_record
+from tests.capture_helpers import cand, ingest, rel
 
 load_env()
 pytestmark = [pytest.mark.live,
@@ -30,12 +32,8 @@ def test_sample_report_end_to_end(tmp_path):
     assert {row["status"] for row in capture.call_log.rows()} == {"ok"}
 
 
-def test_specialists_on_a_hand_built_case(tmp_path):
-    """C4: the detector finds the reframe, and the question writer asks about open gaps. Costs about $0.03."""
-    from tests.capture_helpers import cand, ingest, rel
-
-    capture = build_capture(tmp_path / "capture.db")
-    capture.merge.on_merged = None  # no summarizer: the detector sees "No summary yet."
+def _hand_built_pump_case(capture) -> None:
+    """Nine records with a clear reframe (cue R5) and no turning point recorded."""
     t = {"source": "expert_testimony"}
     ingest(capture.store, capture.merge, "pump", [
         cand("c1", "observation", "Vibration alarm on pump P-101 at the drive end",
@@ -57,6 +55,13 @@ def test_specialists_on_a_hand_built_case(tmp_path):
              event_time="2026-03-01T15:00", **t),
     ])
 
+
+def test_specialists_on_a_hand_built_case(tmp_path):
+    """C4: the detector finds the reframe, and the question writer asks about open gaps. Costs about $0.03."""
+    capture = build_capture(tmp_path / "capture.db")
+    capture.merge.on_merged = None  # no summarizer: the detector sees "No summary yet."
+    _hand_built_pump_case(capture)
+
     tp_run = capture.turning_points.run("pump")
     proposals = capture.store.get_proposals("pump", "turning_point")
     for p in proposals:
@@ -74,4 +79,32 @@ def test_specialists_on_a_hand_built_case(tmp_path):
         print(f"rejected ({rej.reason}): {rej.proposal}")
     assert 1 <= len(q_run.round.questions) <= 5
     assert sum(capture.store.get_gap(q.gap_id).rule == "timeline_gap" for q in q_run.round.questions) <= 1
+    assert {row["status"] for row in capture.call_log.rows()} == {"ok"}
+
+
+def test_expert_confirms_an_inferred_turning_point(tmp_path):
+    """C5 / Q3: an answer to a needs_confirmation question confirms the record. Costs about $0.02."""
+    capture = build_capture(tmp_path / "capture.db")
+    capture.merge.on_merged = None
+    _hand_built_pump_case(capture)
+    [tp] = capture.turning_points.run("pump").created
+    capture.supervisor.update_gaps("pump")
+    gap = capture.store.find_gap("pump", f"needs_confirmation:{tp}")
+    qid = capture.store.add_question("pump", gap.gap_id, round=1, rank=1,
+                                     text="The record says seeing the vibration drop with the discharge valve open "
+                                          "was when you moved from misalignment to recirculation. Is that how it went?")
+    capture.supervisor.mark_asked(gap.gap_id, qid)
+
+    result = capture.pipeline.answer(
+        "pump", qid, "Yes, that's about right. Once the alignment came back fine and I saw the vibration drop when "
+                     "we opened the discharge valve, I stopped thinking about the coupling and started thinking "
+                     "about flow.")
+    print(f"\nconfirmations: {result.confirmations}")
+    for rid in result.created:
+        print("created:", render_record(0, capture.store.get_record(rid)))
+    assert [(c["record_id"], c["verdict"], c.get("applied")) for c in result.confirmations] == [
+        (tp, "confirmed", "status -> active")]
+    record = capture.store.get_record(tp)
+    assert (record.status, record.source) == ("active", "agent_inferred")
+    assert capture.store.get_gap(gap.gap_id).state == "answered"
     assert {row["status"] for row in capture.call_log.rows()} == {"ok"}

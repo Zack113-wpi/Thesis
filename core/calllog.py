@@ -89,6 +89,10 @@ class CallLogger:
             )
         return int(cur.lastrowid)
 
+    def get(self, call_id: int) -> dict | None:
+        row = self.conn.execute("SELECT * FROM llm_calls WHERE call_id = ?", (call_id,)).fetchone()
+        return dict(row) if row else None
+
     def rows(self, agent: str | None = None) -> list[dict]:
         sql, params = "SELECT * FROM llm_calls", ()
         if agent is not None:

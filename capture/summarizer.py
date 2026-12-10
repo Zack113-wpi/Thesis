@@ -61,7 +61,7 @@ class Summarizer:
             {"max_words": self.max_words,
              "previous_version": previous.version if previous else 0,
              "previous_summary": previous.text if previous else "None yet: this is a new case.",
-             "records": render_records(records, new_ids)},
+             "records": render_records(records, new_ids, self.store.confirmed_record_ids(case_id))},
             context={"case_id": case_id, "input_id": input_id},
             check=check,
         )

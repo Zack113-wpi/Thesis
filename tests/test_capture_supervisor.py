@@ -129,6 +129,12 @@ def test_timeline_gap_for_same_time_from_different_inputs(store, merge):
     assert finding.record_ids == ("R2", "R3") and finding.target_record_id == "R3"
 
 
+def test_timeline_gap_does_not_compare_free_text_times(store, merge):
+    ingest(store, merge, "pump", [cand("c1", "action", "Looked at the tank", event_time="while the valve was out")])
+    ingest(store, merge, "pump", [cand("c1", "cue", "Fan running flat out", event_time="While the valve was out")])
+    assert rule_timeline_gap(records(store)) == []
+
+
 def test_timeline_gap_compares_equal_times_written_differently(store, merge):
     ingest(store, merge, "pump", [cand("c1", "action", "Bench test", event_time="2026-03-14T23:30")])
     ingest(store, merge, "pump", [cand("c1", "cue", "Hot tank", event_time="2026-03-14 23:30")])

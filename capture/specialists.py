@@ -156,7 +156,7 @@ class TurningPointDetector:
             if not p.rationale.strip():
                 continue  # rejected below, never sent to Merge
             candidates.append(_turning_point_candidate(temp_id, p))
-        merged = self.merge.merge(run.input_id, candidates)
+        merged = self.merge.merge(run.input_id, candidates, source_call_ids=result.call_ids)
         run.created, run.disputed = merged.created, merged.disputed
 
         reasons = {e.details.get("temp_id"): _rejection_reason(e.details)
