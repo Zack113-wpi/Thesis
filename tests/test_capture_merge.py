@@ -133,10 +133,11 @@ def test_turning_point_fields_apply_only_to_turning_points(store, merge):
 
 
 def test_agent_inferred_records_wait_for_confirmation(store, merge):
-    result = ingest(store, merge, "pump", [cand("c1", "turning_point", "Shift to hydraulic explanation",
-                                               source="agent_inferred", status="active")],
+    result = ingest(store, merge, "pump", [cand("c0", "cue", "Vibration dropped with the valve open"),
+                                           cand("c1", "turning_point", "Shift to hydraulic explanation",
+                                                trigger="c0", source="agent_inferred", status="active")],
                     kind="agent_proposal")
-    assert store.get_record(result.created[0]).status == "needs_confirmation"
+    assert store.get_record(result.created[1]).status == "needs_confirmation"
 
 
 def test_new_record_cannot_start_as_revised(store, merge):

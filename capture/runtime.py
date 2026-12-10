@@ -9,8 +9,11 @@ from capture.config import CaptureConfig, load_capture_config
 from capture.extractor import Extractor
 from capture.merge import Merge
 from capture.pipeline import CapturePipeline
+from capture.proposals import ProposalMerge
+from capture.specialists import CaseLinker, QuestionWriter, TurningPointDetector
 from capture.store import CaptureStore
 from capture.summarizer import Summarizer
+from capture.supervisor import Supervisor
 from core.calllog import CallLogger
 from core.config import load_env, resolve_path
 from core.embeddings import Embedder, OpenAIEmbedder
@@ -29,6 +32,11 @@ class CaptureApp:
     summarizer: Summarizer
     merge: Merge
     pipeline: CapturePipeline
+    supervisor: Supervisor
+    proposal_merge: ProposalMerge
+    turning_points: TurningPointDetector
+    question_writer: QuestionWriter
+    linker: CaseLinker
 
 
 def build_capture(
@@ -50,4 +58,11 @@ def build_capture(
     summarizer = Summarizer(llm, store, config.summarizer.max_words)
     merge = Merge(store, embedder, config.merge, on_merged=summarizer.update)
     pipeline = CapturePipeline(store, merge, Extractor(llm), config)
-    return CaptureApp(config, models, store, call_log, llm, embedder, summarizer, merge, pipeline)
+    supervisor = Supervisor(store, config, embedder)
+    proposal_merge = ProposalMerge(store, supervisor, config.questions)
+    return CaptureApp(
+        config, models, store, call_log, llm, embedder, summarizer, merge, pipeline, supervisor, proposal_merge,
+        turning_points=TurningPointDetector(llm, store, supervisor, merge),
+        question_writer=QuestionWriter(llm, supervisor, proposal_merge, config),
+        linker=CaseLinker(llm, store, supervisor, proposal_merge),
+    )

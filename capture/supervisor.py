@@ -12,16 +12,18 @@ inputs and timeline order. The agreed readings (PLAN.md §5, Q4/Q5) are:
 - missing_cue: a decision or action with no *earlier* cue or observation
   linked to it by `led_to` or `supports`.
 - timeline_gap: event_time "unknown", or neighbouring records with the same
-  event_time that came from different inputs.
+  event_time that came from different inputs. Records of the background types
+  in `gaps.timeline_gap_skip_types` are left out (Q17).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Iterable
 
 import numpy as np
 
-from capture.config import CaptureConfig
+from capture.config import CaptureConfig, GapsConfig
 from capture.merge import parse_event_time
 from capture.schema import NONE, UNKNOWN, Gap, GapRule, GapState, ItemType, Record, RelationType, Status
 from capture.store import CaptureStore
@@ -135,7 +137,9 @@ def _same_time(a: str, b: str) -> bool:
     return a.strip().lower() == b.strip().lower()
 
 
-def rule_timeline_gap(records: list[Record]) -> list[GapFinding]:
+def rule_timeline_gap(records: list[Record], skip_types: Iterable[ItemType] = ()) -> list[GapFinding]:
+    skip = set(skip_types)
+    records = [r for r in records if r.item_type not in skip]
     findings = [
         GapFinding(GapRule.timeline_gap, (r.record_id,), r.record_id, f"When {_label(r)} happened is unknown.")
         for r in records if r.event_time == UNKNOWN
@@ -188,13 +192,18 @@ def rule_needs_confirmation(records: list[Record]) -> list[GapFinding]:
     ]
 
 
-RULES = (rule_missing_cue, rule_untested_hypothesis, rule_no_alternatives, rule_timeline_gap,
-         rule_unstated_confidence, rule_missing_section, rule_needs_confirmation)
-
-
-def find_gaps(records: list[Record]) -> list[GapFinding]:
+def find_gaps(records: list[Record], config: GapsConfig | None = None) -> list[GapFinding]:
     """All gap findings for a case's records (in timeline order), rule by rule."""
-    return [finding for rule in RULES for finding in rule(records)]
+    config = config or GapsConfig()
+    return [
+        *rule_missing_cue(records),
+        *rule_untested_hypothesis(records),
+        *rule_no_alternatives(records),
+        *rule_timeline_gap(records, config.timeline_gap_skip_types),
+        *rule_unstated_confidence(records),
+        *rule_missing_section(records),
+        *rule_needs_confirmation(records),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -214,7 +223,7 @@ class Supervisor:
         """Run the rules; open new gaps; close open/asked gaps whose rule no longer fires.
         Answered gaps are left alone even if their rule fires again (never re-asked)."""
         input_id = input_id or self.store.latest_input_id(case_id)
-        findings = find_gaps(self.store.get_case_records(case_id))
+        findings = find_gaps(self.store.get_case_records(case_id), self.config.gaps)
         firing = set()
         update = GapUpdate()
         for f in findings:

@@ -5,7 +5,8 @@ Progress:
 - **C1 done:** 67 offline tests.
 - **C2 done:** 99 offline tests plus 1 live test. Report: `reports/c2_2026-12-09.md`.
 - **C3 done:** 124 offline tests. On the C2 demo case (45 records) the rules open 30 gaps, and a second run opens none.
-- Waiting for the go-ahead on C4. Q17 (§9) is new; it is not blocking. Q16 can wait until C6.
+- **C4 done:** 139 offline tests plus 2 live tests. Report: `reports/c4_2026-12-10.md`. Q17 decided (option b).
+- Waiting for the go-ahead on C5. Q16 and Q18 (§9) can wait until C6.
 Deadline: 2027-05-01.
 
 ---
@@ -53,7 +54,8 @@ capture/
   merge.py              validation, IDs, relations, sequence placement, similarity flags
   extractor.py  summarizer.py
   supervisor.py         context builders, gap rules, gap state
-  specialists/          turning_points.py  question_writer.py  case_linker.py
+  specialists.py        turning-point detector, question writer, case linker (LLM calls)
+  proposals.py          checks and writes questions, vague-record flags and links (code)
   pipeline.py           ingest / questions / answer / link orchestration
   retrieval.py          read-only API for the tutor
   harness.py            C6 synthetic-expert harness
@@ -71,6 +73,7 @@ data/
   lessons/              lesson JSON (one per case)
   db/                   capture.db, tutor.db (gitignored)
 reports/                harness and simulation reports (committed)
+scripts/                demo runners behind the reports
 tests/                  unit tests; fakes.py (FakeLLM, FakeEmbedder); live tests marked
 ```
 
@@ -457,7 +460,7 @@ Options:
 
 I'll measure (b) on the C6 harness case, where the duplicates are known, before you decide.
 
-**Q17 (raised at C3; not blocking). timeline_gap on records that have no time.**
+**Q17 (raised at C3). timeline_gap on records that have no time. Decided 2026-12-10: (b).**
 
 On the C2 demo case, 15 of the 30 gaps are timeline_gap, and 6 of those are on records with no event time to give: system context ("Press 4 is a 400-ton press"), a constraint and an open question. Asking when those "happened" wastes a question, and the gaps never close. The cap of 1 timing question per round limits the damage but doesn't remove it.
 
@@ -466,6 +469,15 @@ Options:
 - **(b) Skip background types (recommended).** No timeline gap for system_context, constraint, resolution_criterion, open_question or reflection. The list goes in `capture.yaml` so you can edit it. Situation, assumption and the event types (observation, cue, hypothesis, evidence, decision, action, alternative, turning_point, outcome) still get one.
 
 This changes a gap rule, so it needs your OK. Until then the rule stays as written.
+
+**Q18 (raised at C4; decide by C6). Questions the records partly answer.**
+
+On the C2 demo case, the question writer asked what led to the pump change, though the report's cue (high case drain flow with hot oil) explains it. The extractor linked that cue to the turning point (`triggered`) and not to the action (`led_to`), so missing_cue fires. Options:
+- **(a) Leave it.** The expert answers quickly; the cost is one question slot.
+- **(b) Stronger extractor instruction** to add `led_to` from a cue to every action or decision it prompted, including a turning point's behavior change. A prompt change only.
+- **(c) Widen missing_cue:** an action or decision also counts as explained when it is the behavior change of a turning point whose trigger is earlier. This changes a gap rule, and "is the behavior change of" needs a link that doesn't exist yet.
+
+I'll count how often this happens on the C6 harness case before you decide.
 
 The original questions, kept for the record:
 
@@ -525,3 +537,12 @@ Added while building C1:
 - **`revises`:** both records are kept and the old record's status becomes `revised`. A `revises` link also explains a high similarity, so that pair isn't marked disputed.
 - **Batch order:** when several records from one answer go next to the same target, they keep their order from the answer.
 - **Database checks:** besides the append-only triggers, the database itself refuses blank text fields, so a blank can't get in even through a bug.
+
+Added while building C4:
+- **Proposals table:** every specialist proposal is stored with the LLM call that made it, whether it was accepted or rejected, and why. Vague-record flags have their own table, with the round.
+- **Detector turning points:** a trigger that isn't a cue in the case (or a cue's temp_id in the same batch) rejects the proposal, as planned at C1. A blank rationale also rejects it. The detector isn't called when the case has no cue, since nothing could be a trigger.
+- **Questions:** a gap becomes `asked` when its question is stored. One question per gap per round. Ranks follow the writer's order after the checks, and a question cut by a limit leaves its gap open.
+- **Question priority:** the question writer's prompt puts cue, turning-point and testing questions before timing and confidence. This is prompt guidance; code only enforces the limits.
+- **Vague-record flags:** the record must be in the case; one flag per record per round.
+- **Links:** a link goes from this case's turning point to the other case's, with the reason as the relation note. The target must be in one of the cases the linker was shown, which is stricter than "another case" and catches made-up IDs that happen to exist. An existing link isn't added again.
+- **Costs:** `cost_report` can count only calls after a given call ID, so a report can price one run on a reused database.

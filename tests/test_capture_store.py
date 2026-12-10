@@ -32,11 +32,16 @@ def test_config_missing_a_placement_is_rejected():
     ("gaps", "description"),
     ("gap_events", "state"),
     ("questions", "text"),
+    ("vague_flags", "reason"),
+    ("proposals", "outcome"),
 ])
 def test_append_only_tables_reject_update_and_delete(store, merge, table, column):
     alarm_led_to_check = {**PUMP_CASE[0], "relations": [rel("led_to", "c3")]}
     result = ingest(store, merge, "pump", [alarm_led_to_check] + PUMP_CASE[1:3])
     ask(store, "pump", GapRule.missing_cue, result.created[2])
+    store.add_vague_flag("pump", result.created[0], "no location given", 1, llm_call_id=0)
+    store.add_proposal("pump", "capture.question_writer", "question", {"gap_id": "G1"}, 0, "rejected",
+                       reason="unknown gap")
     assert store.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] > 0
 
     with pytest.raises(sqlite3.DatabaseError, match="append-only"):

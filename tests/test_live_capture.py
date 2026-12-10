@@ -1,4 +1,4 @@
-"""Live C2 check against the real API (run with: pytest -m live). Costs about $0.06."""
+"""Live checks against the real API (run with: pytest -m live). C2 costs about $0.06, C4 about $0.03."""
 
 import os
 import re
@@ -27,4 +27,51 @@ def test_sample_report_end_to_end(tmp_path):
     summary = capture.store.get_summary("press4")
     ids = {r.record_id for r in capture.store.get_case_records("press4")}
     assert summary is not None and set(summary.cited_record_ids) <= ids
+    assert {row["status"] for row in capture.call_log.rows()} == {"ok"}
+
+
+def test_specialists_on_a_hand_built_case(tmp_path):
+    """C4: the detector finds the reframe, and the question writer asks about open gaps. Costs about $0.03."""
+    from tests.capture_helpers import cand, ingest, rel
+
+    capture = build_capture(tmp_path / "capture.db")
+    capture.merge.on_merged = None  # no summarizer: the detector sees "No summary yet."
+    t = {"source": "expert_testimony"}
+    ingest(capture.store, capture.merge, "pump", [
+        cand("c1", "observation", "Vibration alarm on pump P-101 at the drive end",
+             raw_value="0.8 -> 2.4 mm/s over 3 h", event_time="2026-03-01T02:00", **t),
+        cand("c2", "hypothesis", "Shaft misalignment at the coupling", confidence="high", **t),
+        cand("c3", "action", "Laser alignment check on the coupling", event_time="2026-03-01T09:00", **t,
+             relations=[rel("led_to", "c4", "the check produced the reading")]),
+        cand("c4", "observation", "Alignment within spec", raw_value="0.02 mm offset",
+             event_time="2026-03-01T10:00", relations=[rel("rules_out", "c2", "alignment was fine")], **t),
+        cand("c5", "cue", "Vibration dropped whenever the discharge valve was opened further",
+             event_time="2026-03-01T11:00", **t),
+        cand("c6", "hypothesis", "Low-flow recirculation inside the pump", confidence="medium", **t,
+             relations=[]),
+        cand("c7", "action", "Throttle test: ran the pump at three flow rates", event_time="2026-03-01T13:00", **t,
+             relations=[]),
+        cand("c8", "evidence", "Vibration fell to 0.9 mm/s above 60 % of design flow", confidence="high",
+             relations=[rel("supports", "c6", "vibration tracks flow")], **t),
+        cand("c9", "decision", "Raise the minimum-flow setpoint to 60 % of design flow",
+             event_time="2026-03-01T15:00", **t),
+    ])
+
+    tp_run = capture.turning_points.run("pump")
+    proposals = capture.store.get_proposals("pump", "turning_point")
+    for p in proposals:
+        print(f"\n{p.outcome.value} {p.result_id} {p.reason}\n  " +
+              "\n  ".join(f"{k}: {v}" for k, v in p.payload.items()))
+    assert len(tp_run.created) >= 1
+    tp = capture.store.get_record(tp_run.created[0])
+    assert (tp.source, tp.status, tp.trigger) == ("agent_inferred", "needs_confirmation", "R5")
+
+    capture.supervisor.update_gaps("pump")
+    q_run = capture.question_writer.run("pump")
+    for q in q_run.round.questions:
+        print(f"{q.rank}. [{q.gap_id} {capture.store.get_gap(q.gap_id).rule.value}] {q.text}")
+    for rej in q_run.round.rejected:
+        print(f"rejected ({rej.reason}): {rej.proposal}")
+    assert 1 <= len(q_run.round.questions) <= 5
+    assert sum(capture.store.get_gap(q.gap_id).rule == "timeline_gap" for q in q_run.round.questions) <= 1
     assert {row["status"] for row in capture.call_log.rows()} == {"ok"}

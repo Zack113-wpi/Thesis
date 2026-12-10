@@ -286,6 +286,9 @@ class Merge:
             seen.add(p.temp_id)
             prepared.append(p)
 
+        if inp.kind == InputKind.agent_proposal:
+            prepared = self._reject_bad_proposed_triggers(prepared, case_id, rejected, logs)
+
         disputed: list[str] = []
         with self.store.transaction():
             for p in prepared:
@@ -331,6 +334,29 @@ class Merge:
                            rejected=rejected, disputed=disputed, temp_ids=temp_map)
 
     # -- steps ---------------------------------------------------------------
+
+    def _reject_bad_proposed_triggers(self, prepared: list[_Prepared], case_id: str, rejected: list[str],
+                                      logs: list) -> list[_Prepared]:
+        """A specialist's turning point must name a cue in this case as its trigger (an existing
+        record ID, or a cue's temp_id in the same batch). Otherwise it is rejected, not stored with
+        an unknown trigger: the trigger is the substance of the proposal."""
+        batch_cues = {p.temp_id for p in prepared if p.fields["item_type"] == ItemType.cue}
+        kept = []
+        for p in prepared:
+            if p.fields["item_type"] == ItemType.turning_point and p.fields["trigger"] not in batch_cues:
+                given = p.fields["trigger"]
+                brief = self.store.record_brief(given)
+                problem = ("no trigger given" if given == UNKNOWN else
+                           "not found" if brief is None else
+                           "in another case" if brief["case_id"] != case_id else
+                           f"is a {brief['item_type']}, not a cue" if brief["item_type"] != ItemType.cue else None)
+                if problem:
+                    rejected.append(p.temp_id)
+                    logs.append((NONE, "rejected", {"reason": "trigger_not_a_cue", "temp_id": p.temp_id,
+                                                    "trigger": given, "detail": problem}))
+                    continue
+            kept.append(p)
+        return kept
 
     def _answer_gap(self, kind: InputKind, question_id: str) -> Gap | None:
         if kind != InputKind.answer:

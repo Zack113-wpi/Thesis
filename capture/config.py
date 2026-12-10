@@ -37,6 +37,10 @@ class MergeConfig(_Strict):
         return self
 
 
+class GapsConfig(_Strict):
+    timeline_gap_skip_types: list[ItemType] = Field(default_factory=list)
+
+
 class QuestionsConfig(_Strict):
     max_questions_per_round: int = Field(ge=1)
     max_timing_questions_per_round: int = Field(ge=0)
@@ -62,6 +66,7 @@ class LLMConfig(_Strict):
 class CaptureConfig(_Strict):
     db_path: str
     merge: MergeConfig
+    gaps: GapsConfig
     questions: QuestionsConfig
     linker: LinkerConfig
     summarizer: SummarizerConfig

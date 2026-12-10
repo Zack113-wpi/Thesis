@@ -361,3 +361,24 @@ def test_render_gaps_lists_state_and_rule(store, merge, supervisor):
                                        relations=[rel("rules_out", "c1")])])
     supervisor.update_gaps("pump")
     assert render_gaps(store.list_gaps("pump")).splitlines()[0].split()[:3] == ["G1", "open", "missing_section"]
+
+
+# ---------------------------------------------------------------------------
+# Q17: background types get no timeline gap
+# ---------------------------------------------------------------------------
+
+
+def test_timeline_gap_skips_background_types_from_config(store, merge, supervisor, capture_config):
+    assert capture_config.gaps.timeline_gap_skip_types == [
+        "system_context", "constraint", "resolution_criterion", "open_question", "reflection"]
+    ingest(store, merge, "pump", [cand("c1", "system_context", "Single-stage pump, 2019"),
+                                  cand("c2", "constraint", "Two hours of downtime at most"),
+                                  cand("c3", "open_question", "Why so early?", status="open"),
+                                  cand("c4", "situation", "Night shift"),
+                                  cand("c5", "assumption", "The alarm was real")])
+    assert len(rule_timeline_gap(records(store))) == 5  # the rule on its own skips nothing
+    assert hits(rule_timeline_gap(records(store), capture_config.gaps.timeline_gap_skip_types)) == [
+        ("R4",), ("R5",)]
+    supervisor.update_gaps("pump")
+    timing = [g.record_ids for g in store.list_gaps("pump") if g.rule == GapRule.timeline_gap]
+    assert timing == [["R4"], ["R5"]]

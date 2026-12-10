@@ -6,7 +6,9 @@ triggers enforce this, so even a bug elsewhere cannot overwrite history.
 A record's current status is the latest row in `status_events`; a gap's
 current state is the latest row in `gap_events`.
 
-Record, relation and status writes are made only by `capture.merge.Merge`.
+Record, relation and status writes are made only by Merge: `capture.merge.Merge`
+for records, and `capture.proposals.ProposalMerge` for specialist proposals
+(questions, vague-record flags, cross-case links).
 """
 
 from __future__ import annotations
@@ -28,12 +30,16 @@ from capture.schema import (
     Input,
     InputKind,
     MergeLogEntry,
+    Proposal,
+    ProposalKind,
+    ProposalOutcome,
     Question,
     Record,
     Relation,
     RelationType,
     Status,
     TargetKind,
+    VagueFlag,
 )
 from core.db import append_only_triggers, connect, now_iso
 from core.embeddings import from_blob, to_blob
@@ -166,10 +172,37 @@ CREATE TABLE IF NOT EXISTS questions (
     created_time TEXT NOT NULL,
     CHECK ({_checks('text')})
 );
+
+CREATE TABLE IF NOT EXISTS vague_flags (
+    flag_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id      TEXT NOT NULL,
+    record_id    TEXT NOT NULL REFERENCES records(record_id),
+    reason       TEXT NOT NULL,
+    round        INTEGER NOT NULL,
+    llm_call_id  INTEGER NOT NULL,
+    created_time TEXT NOT NULL,
+    CHECK ({_checks('reason')})
+);
+
+CREATE TABLE IF NOT EXISTS proposals (
+    proposal_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id      TEXT NOT NULL,
+    agent        TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    payload      TEXT NOT NULL,
+    llm_call_id  INTEGER NOT NULL,
+    input_id     TEXT NOT NULL,
+    outcome      TEXT NOT NULL,
+    result_id    TEXT NOT NULL,
+    reason       TEXT NOT NULL,
+    created_time TEXT NOT NULL,
+    CHECK ({_checks('case_id', 'agent', 'kind', 'payload', 'input_id', 'outcome', 'result_id', 'reason')})
+);
+CREATE INDEX IF NOT EXISTS proposals_case ON proposals(case_id);
 """ + "".join(
     append_only_triggers(t)
     for t in ("inputs", "records", "relations", "status_events", "merge_log", "gaps", "gap_events",
-              "questions", "summaries")
+              "questions", "summaries", "vague_flags", "proposals")
 )
 
 _CURRENT_STATUS = """
@@ -458,6 +491,55 @@ class CaptureStore:
     def get_question(self, question_id: str) -> Question | None:
         row = self.conn.execute("SELECT * FROM questions WHERE question_id = ?", (question_id,)).fetchone()
         return Question(**dict(row)) if row else None
+
+    def list_questions(self, case_id: str, round: int | None = None) -> list[Question]:
+        """A case's questions in round and rank order (optionally one round)."""
+        sql, params = "SELECT * FROM questions WHERE case_id = ?", [case_id]
+        if round is not None:
+            sql, params = sql + " AND round = ?", params + [round]
+        rows = self.conn.execute(sql + " ORDER BY round, rank", params).fetchall()
+        return [Question(**dict(r)) for r in rows]
+
+    def next_question_round(self, case_id: str) -> int:
+        """1 + the highest round used by a question or a vague-record flag in the case."""
+        row = self.conn.execute(
+            """SELECT MAX(r) AS r FROM (SELECT MAX(round) AS r FROM questions WHERE case_id = ?
+                                        UNION ALL SELECT MAX(round) FROM vague_flags WHERE case_id = ?)""",
+            (case_id, case_id)).fetchone()
+        return (row["r"] or 0) + 1
+
+    # -- specialist bookkeeping ---------------------------------------------
+
+    def add_vague_flag(self, case_id: str, record_id: str, reason: str, round: int, llm_call_id: int) -> int:
+        with self.transaction():
+            cur = self.conn.execute(
+                "INSERT INTO vague_flags (case_id, record_id, reason, round, llm_call_id, created_time) "
+                "VALUES (?, ?, ?, ?, ?, ?)", (case_id, record_id, reason, round, llm_call_id, now_iso()))
+        return cur.lastrowid
+
+    def get_vague_flags(self, case_id: str, round: int | None = None) -> list[VagueFlag]:
+        sql, params = "SELECT * FROM vague_flags WHERE case_id = ?", [case_id]
+        if round is not None:
+            sql, params = sql + " AND round = ?", params + [round]
+        return [VagueFlag(**dict(r)) for r in self.conn.execute(sql + " ORDER BY flag_id", params).fetchall()]
+
+    def add_proposal(self, case_id: str, agent: str, kind: ProposalKind, payload: dict, llm_call_id: int,
+                     outcome: ProposalOutcome, result_id: str = NONE, reason: str = NONE,
+                     input_id: str = NONE) -> int:
+        with self.transaction():
+            cur = self.conn.execute(
+                "INSERT INTO proposals (case_id, agent, kind, payload, llm_call_id, input_id, outcome, result_id, "
+                "reason, created_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (case_id, agent, ProposalKind(kind).value, json.dumps(payload), llm_call_id, input_id,
+                 ProposalOutcome(outcome).value, result_id, reason, now_iso()))
+        return cur.lastrowid
+
+    def get_proposals(self, case_id: str, kind: ProposalKind | None = None) -> list[Proposal]:
+        sql, params = "SELECT * FROM proposals WHERE case_id = ?", [case_id]
+        if kind is not None:
+            sql, params = sql + " AND kind = ?", params + [ProposalKind(kind).value]
+        rows = self.conn.execute(sql + " ORDER BY proposal_id", params).fetchall()
+        return [Proposal(**{**dict(r), "payload": json.loads(r["payload"])}) for r in rows]
 
     # -- summaries -----------------------------------------------------------
 

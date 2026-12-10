@@ -228,6 +228,48 @@ class Question(BaseModel):
     created_time: str
 
 
+class ProposalKind(StrEnum):
+    """What a specialist proposed (bookkeeping for the `proposals` table, not record vocabulary)."""
+
+    turning_point = "turning_point"
+    question = "question"
+    vague_flag = "vague_flag"
+    link = "link"
+
+
+class ProposalOutcome(StrEnum):
+    accepted = "accepted"
+    rejected = "rejected"
+
+
+class Proposal(BaseModel):
+    """One specialist proposal and what the code did with it."""
+
+    proposal_id: int
+    case_id: str
+    agent: str
+    kind: ProposalKind
+    payload: dict  # the proposal exactly as the agent gave it
+    llm_call_id: int
+    input_id: str  # the agent_proposal input for record and relation writes; "none" otherwise
+    outcome: ProposalOutcome
+    result_id: str  # record, question, relation or flag ID; "none" when rejected
+    reason: str  # why it was rejected, or a note; "none" otherwise
+    created_time: str
+
+
+class VagueFlag(BaseModel):
+    """A record the question writer found too vague to be useful."""
+
+    flag_id: int
+    case_id: str
+    record_id: str
+    reason: str
+    round: int
+    llm_call_id: int
+    created_time: str
+
+
 class CaseSummary(BaseModel):
     case_id: str
     version: int

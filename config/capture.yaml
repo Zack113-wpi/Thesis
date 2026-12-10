@@ -25,6 +25,11 @@ merge:
   opening_item_types: [situation, system_context, problem_formulation]
   early_section_types: [constraint, resolution_criterion]
 
+gaps:
+  # Q17 (agreed 2026-12-10): records of these types describe background, not events,
+  # so an unknown event_time on them is not a timeline gap.
+  timeline_gap_skip_types: [system_context, constraint, resolution_criterion, open_question, reflection]
+
 questions:
   max_questions_per_round: 5
   max_timing_questions_per_round: 1   # Q5: keeps timing questions from crowding out cue questions
