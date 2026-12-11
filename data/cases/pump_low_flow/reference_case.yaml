@@ -1,0 +1,267 @@
+# T1 fixture: the full P-101 story as a careful capture would record it ("reference capture").
+#
+# Loaded through Merge by `capture load-case` (capture/fixtures.py), so record IDs, sequence,
+# relations, `triggered` links, statuses and the merge log are made exactly as for extracted input.
+# The mock lesson (data/lessons/pump_low_flow_mock.json) refers to the record IDs this file gets
+# in an empty capture database: R1-R35, in the order below.
+#
+# Records are hand-extracted from reference_account.md, which adds no facts to first_pass.md and
+# full_story.yaml. Omitted fields take the explicit defaults (raw_value "none" for observations and
+# "n/a" otherwise, event_time "unknown", confidence "unstated", status "active", no tags, no
+# relations, turning-point fields "n/a"). Sources: plant data, logs and measurements are
+# `documented`; the technician's recollections, senses and reasoning are `expert_testimony`.
+
+case_id: pump-p101-ref
+inputs:
+  - kind: document
+    text_file: data/cases/pump_low_flow/reference_account.md
+    records:
+      - temp_id: c1
+        item_type: system_context
+        content: P-101 is one of two raw-water pumps that feed the Riverside water treatment plant from the intake well.
+        source: documented
+        context_tags: [P-101, raw-water pumps]
+      - temp_id: c2
+        item_type: system_context
+        content: P-101 is a 75 kW end-suction centrifugal pump on a flexible coupling, rated at 380 m³/h.
+        source: documented
+        context_tags: [P-101, coupling]
+      - temp_id: c3
+        item_type: observation
+        content: The coupling on P-101 was replaced on 15 February.
+        event_time: "2026-02-15"
+        source: documented
+        context_tags: [P-101, coupling, maintenance history]
+        relations:
+          - {type: supports, target: c9, note: The coupling had been replaced only two weeks before the alarm.}
+      - temp_id: c4
+        item_type: system_context
+        content: The vibration alarm limit on P-101 is 2.0 mm/s.
+        source: documented
+        context_tags: [P-101, condition monitoring]
+      - temp_id: c5
+        item_type: observation
+        content: One filter bed was out for media replacement, so plant demand was low and P-101 had been throttled back for days.
+        event_time: for days before the alarm
+        source: expert_testimony
+        context_tags: [P-101, plant demand, operations]
+      - temp_id: c6
+        item_type: constraint
+        content: P-101 could not be taken out of service. The standby pump, P-102, was in the workshop for a mechanical seal repair, so anything that needed a shutdown was out.
+        event_time: at the time of the alarm
+        source: expert_testimony
+        context_tags: [P-101, P-102, standby pump]
+      - temp_id: c7
+        item_type: observation
+        content: The condition-monitoring system raised a vibration alarm on P-101 at about 02:00, during the overnight low-demand period.
+        event_time: "2026-03-01T02:00"
+        source: documented
+        context_tags: [P-101, condition monitoring]
+      - temp_id: c8
+        item_type: observation
+        content: Velocity at the drive-end bearing rose from 0.8 mm/s to 2.4 mm/s over about three hours.
+        raw_value: 0.8 mm/s → 2.4 mm/s over about 3 h
+        event_time: "2026-03-01T02:00"
+        source: documented
+        context_tags: [P-101, drive-end bearing, vibration]
+      - temp_id: c9
+        item_type: hypothesis
+        content: Shaft misalignment at the recently replaced coupling was causing the vibration. The technician was fairly sure, "maybe 70 percent".
+        event_time: "2026-03-01T07:00"
+        source: expert_testimony
+        confidence: medium
+        context_tags: [P-101, coupling, alignment]
+        relations:
+          - {type: led_to, target: c11, note: The suspected misalignment is why the technician asked for an alignment check.}
+      - temp_id: c10
+        item_type: hypothesis
+        content: The drive-end bearing might be failing.
+        event_time: "2026-03-01T07:00"
+        source: expert_testimony
+        confidence: low
+        context_tags: [P-101, drive-end bearing]
+        relations:
+          - {type: alternative_to, target: c9, note: A second mechanical explanation considered alongside misalignment.}
+      - temp_id: c11
+        item_type: action
+        content: The technician asked for a laser alignment check when they came in at 07:00.
+        event_time: "2026-03-01T07:00"
+        source: expert_testimony
+        context_tags: [P-101, alignment]
+      - temp_id: c12
+        item_type: observation
+        content: Standing next to the pump before the alignment check, the technician heard a crackling noise, like gravel going through the casing, from the suction side. It didn't sound like a misaligned pump.
+        event_time: "2026-03-01T07:00"
+        source: expert_testimony
+        context_tags: [P-101, suction side, noise]
+      - temp_id: c13
+        item_type: evidence
+        content: The technician noted the noise but still judged the recently replaced coupling the most likely cause.
+        event_time: "2026-03-01T07:00"
+        source: expert_testimony
+        context_tags: [P-101, coupling, noise]
+        relations:
+          - {type: supports, target: c9, note: The noise was set aside in favour of the coupling explanation.}
+      - temp_id: c14
+        item_type: observation
+        content: The laser alignment check found an offset of 0.02 mm, with the angularity within tolerance.
+        raw_value: offset 0.02 mm; angularity within tolerance
+        event_time: "2026-03-01T09:00"
+        source: documented
+        context_tags: [P-101, coupling, alignment]
+        relations:
+          - {type: supports, target: c15, note: These readings are why the alignment was judged fine.}
+      - temp_id: c15
+        item_type: cue
+        content: The alignment came back fine.
+        event_time: "2026-03-01T09:00"
+        source: expert_testimony
+        context_tags: [P-101, alignment]
+        relations:
+          - {type: rules_out, target: c9, note: Alignment within tolerance rules out shaft misalignment.}
+      - temp_id: c16
+        item_type: turning_point
+        content: After the alignment came back fine, the technician dropped misalignment and "wasn't sure of anything for a while".
+        event_time: "2026-03-01T09:00"
+        source: expert_testimony
+        context_tags: [P-101, alignment]
+        frame_before: Shaft misalignment at the recently replaced coupling, about 70 percent sure.
+        trigger: c15
+        frame_after: Not misalignment. The cause was unknown and still thought of as a mechanical fault, with the bearings the remaining suspect.
+        behavior_change: Stopped working on the coupling and looked for another explanation.
+      - temp_id: c17
+        item_type: observation
+        content: The drive-end bearing temperature was normal at 42 °C.
+        raw_value: 42 °C
+        event_time: "2026-03-01T09:00"
+        source: documented
+        context_tags: [P-101, drive-end bearing, temperature]
+        relations:
+          - {type: contradicts, target: c10, note: A failing bearing would usually run hot.}
+      - temp_id: c18
+        item_type: observation
+        content: The vibration spectrum was broad-band noise, not the bearing defect frequencies.
+        raw_value: broad-band; no peaks at the bearing defect frequencies
+        event_time: "2026-03-01T09:00"
+        source: documented
+        context_tags: [P-101, drive-end bearing, vibration spectrum]
+        relations:
+          - {type: contradicts, target: c10, note: A failing bearing shows at its defect frequencies.}
+      - temp_id: c19
+        item_type: evidence
+        content: With the bearing temperature normal and a broad-band spectrum, the technician did not order a bearing change.
+        event_time: "2026-03-01T09:00"
+        source: expert_testimony
+        context_tags: [P-101, drive-end bearing]
+        relations:
+          - {type: contradicts, target: c10, note: Temperature and spectrum argued against a failing bearing.}
+      - temp_id: c20
+        item_type: situation
+        content: Around 11:00 the team was packing up the alignment kit.
+        event_time: "2026-03-01T11:00"
+        source: expert_testimony
+        context_tags: [P-101, alignment]
+      - temp_id: c21
+        item_type: observation
+        content: An operator opened the discharge valve a bit more to top up the clear-well, and the drive-end vibration dropped from about 2.4 to 1.6 mm/s within a minute.
+        raw_value: about 2.4 → 1.6 mm/s within a minute of the discharge valve opening further
+        event_time: "2026-03-01T11:00"
+        source: expert_testimony
+        context_tags: [P-101, discharge valve, vibration]
+        relations:
+          - {type: supports, target: c22, note: The drop came within a minute of the valve opening.}
+      - temp_id: c22
+        item_type: cue
+        content: 'The vibration followed the discharge valve: "A misaligned coupling doesn''t care how far the valve is open."'
+        event_time: "2026-03-01T11:00"
+        source: expert_testimony
+        context_tags: [P-101, discharge valve]
+      - temp_id: c23
+        item_type: turning_point
+        content: The valve was the point where the technician stopped treating it as a mechanical fault and saw it as the pump running too far back on its curve.
+        event_time: "2026-03-01T11:00"
+        source: expert_testimony
+        context_tags: [P-101, discharge valve, pump curve]
+        frame_before: A mechanical fault, worked through as alignment and then the bearings.
+        trigger: c22
+        frame_after: A hydraulic problem. The pump was running too far back on its curve, with recirculation inside the impeller.
+        behavior_change: Stopped the mechanical checks, looked at the flow meter and set up a throttle test to see whether the vibration followed the flow.
+      - temp_id: c24
+        item_type: hypothesis
+        content: The pump was running too far back on its curve, with recirculation inside the impeller.
+        event_time: "2026-03-01T11:00"
+        source: expert_testimony
+        context_tags: [P-101, pump curve, impeller]
+        relations:
+          - {type: led_to, target: c26, note: To see whether the vibration followed the flow.}
+      - temp_id: c25
+        item_type: observation
+        content: P-101 was putting out only about 110 m³/h, under a third of its 380 m³/h rating.
+        raw_value: about 110 m³/h
+        event_time: "2026-03-01T11:00"
+        source: documented
+        context_tags: [P-101, flow]
+        relations:
+          - {type: supports, target: c24, note: Under a third of rated flow is far back on the curve.}
+      - temp_id: c26
+        item_type: action
+        content: The technician set up a throttle test, running the pump at three different flow rates and recording the vibration at each.
+        event_time: "2026-03-01T12:30"
+        source: expert_testimony
+        context_tags: [P-101, throttle test]
+      - temp_id: c27
+        item_type: observation
+        content: In the throttle test, the vibration fell to 0.9 mm/s above about 60 % of design flow.
+        raw_value: 0.9 mm/s above about 60 % of design flow (three flow rates, 12:30-14:00)
+        event_time: "2026-03-01T14:00"
+        source: documented
+        context_tags: [P-101, throttle test, vibration]
+        relations:
+          - {type: supports, target: c24, note: The vibration followed the flow.}
+          - {type: led_to, target: c31, note: The flow at which vibration fell set the new minimum flow.}
+      - temp_id: c28
+        item_type: alternative
+        content: Fit a smaller impeller, so the pump suits the low flow.
+        source: expert_testimony
+        context_tags: [P-101, impeller]
+        relations:
+          - {type: alternative_to, target: c31, note: The technician called this the proper fix.}
+      - temp_id: c29
+        item_type: alternative
+        content: Fit a variable-speed drive, so the pump suits the low flow.
+        source: expert_testimony
+        context_tags: [P-101, variable-speed drive]
+        relations:
+          - {type: alternative_to, target: c31, note: The technician called this the proper fix.}
+      - temp_id: c30
+        item_type: constraint
+        content: A smaller impeller or a variable-speed drive meant shutting the pump down and a capital request.
+        source: expert_testimony
+        context_tags: [P-101, impeller, variable-speed drive]
+      - temp_id: c31
+        item_type: decision
+        content: The technician asked operations to raise P-101's minimum-flow setpoint to 60 % of design flow, recirculating the excess back to the intake well, because that could be done that afternoon from the control room.
+        event_time: "2026-03-01T15:00"
+        source: expert_testimony
+        context_tags: [P-101, minimum-flow setpoint, control system]
+      - temp_id: c32
+        item_type: resolution_criterion
+        content: Vibration below 1.5 mm/s for a full 24 hours, including the overnight low-demand period, because that was when it had alarmed.
+        source: expert_testimony
+        context_tags: [P-101, vibration]
+      - temp_id: c33
+        item_type: outcome
+        content: Vibration stayed under 1.0 mm/s through the 24-hour check and the alarm cleared. The job was closed the next afternoon, and the pump has run normally since.
+        event_time: "2026-03-02"
+        source: expert_testimony
+        context_tags: [P-101, vibration]
+      - temp_id: c34
+        item_type: reflection
+        content: Next time there is vibration on a pump, check where it is running on its curve before touching the coupling.
+        source: expert_testimony
+        context_tags: [pump curve, coupling]
+      - temp_id: c35
+        item_type: reflection
+        content: The flow meter reading was there all along. Most of a morning was lost on alignment.
+        source: expert_testimony
+        context_tags: [flow, alignment]

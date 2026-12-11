@@ -1,0 +1,223 @@
+{
+  "lesson_id": "pump_low_flow_mock",
+  "case_id": "pump-p101-ref",
+  "version": 1,
+  "reviewed": false,
+  "key_terms": [
+    "recirculation",
+    "recirculate",
+    "recirculating",
+    "pump curve",
+    "on its curve",
+    "best efficiency point",
+    "BEP",
+    "operating point",
+    "minimum flow",
+    "low flow",
+    "hydraulic"
+  ],
+  "brief": {
+    "released": [
+      {
+        "item_id": "b1",
+        "text": "P-101 is one of two raw-water pumps that feed the Riverside water treatment plant from the intake well.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R1"
+      },
+      {
+        "item_id": "b2",
+        "text": "P-101: 75 kW end-suction centrifugal pump on a flexible coupling, rated at 380 m³/h.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R2"
+      },
+      {
+        "item_id": "b3",
+        "text": "Vibration alarm limit on P-101: 2.0 mm/s.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R4"
+      },
+      {
+        "item_id": "b4",
+        "text": "Maintenance history: the coupling on P-101 was replaced on 15 February.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R3"
+      },
+      {
+        "item_id": "b5",
+        "text": "The standby pump, P-102, is in the workshop for a mechanical seal repair. P-101 is the only raw-water pump available and cannot be taken out of service.",
+        "source": "expert_testimony",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R6"
+      },
+      {
+        "item_id": "b6",
+        "text": "1 March, about 02:00 (overnight, a low-demand period): the condition-monitoring system raised a vibration alarm on P-101.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R7"
+      },
+      {
+        "item_id": "b7",
+        "text": "Drive-end bearing vibration velocity: 0.8 mm/s → 2.4 mm/s over about 3 hours before the alarm.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R8"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "s1",
+      "turning_point_record_id": "R16",
+      "released_at_start": [],
+      "requestable_checks": [
+        {
+          "check_id": "s1-alignment",
+          "name": "Laser alignment check",
+          "aliases": ["alignment", "alignment check", "shaft alignment", "coupling alignment", "check the alignment", "laser alignment"],
+          "result_text": "Laser alignment check at 09:00: offset 0.02 mm; angularity within tolerance.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R14",
+          "is_trigger": true
+        },
+        {
+          "check_id": "s1-bearing-temperature",
+          "name": "Bearing temperature",
+          "aliases": ["bearing temperature", "drive-end bearing temperature", "temperature", "is the bearing hot"],
+          "result_text": "Drive-end bearing temperature: 42 °C.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R17",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-spectrum",
+          "name": "Vibration spectrum",
+          "aliases": ["spectrum", "FFT", "frequency analysis", "vibration analysis", "bearing defect frequencies"],
+          "result_text": "Vibration spectrum: broad-band noise; no peaks at the bearing defect frequencies.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R18",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-listen",
+          "name": "Listen to the pump",
+          "aliases": ["noise", "sound", "listen", "what does it sound like", "go and look at the pump"],
+          "result_text": "Standing next to the pump: a crackling noise, like gravel going through the casing, from the suction side.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "source_record_id": "R12",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-flow",
+          "name": "Flow rate",
+          "aliases": ["flow", "flow meter", "discharge flow", "how much is it pumping", "throughput"],
+          "result_text": "Flow meter on P-101: about 110 m³/h.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R25",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-operating-conditions",
+          "name": "Plant operating conditions",
+          "aliases": ["operating conditions", "plant demand", "process conditions", "recent changes in operation", "how was the pump being run"],
+          "result_text": "One filter bed is out for media replacement, so plant demand is low; P-101 has been throttled back for several days.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "source_record_id": "R5",
+          "is_trigger": false
+        }
+      ],
+      "held_back_record_ids": ["R9", "R10", "R11", "R13", "R15", "R16", "R19"],
+      "rubric": {
+        "frame_before": "Shaft misalignment at the recently replaced coupling, about 70 percent sure.",
+        "trigger_record_id": "R15",
+        "frame_after": "Not misalignment. The cause was unknown and still thought of as a mechanical fault, with the bearings the remaining suspect.",
+        "behavior_change": "Stopped working on the coupling and looked for another explanation.",
+        "acceptable_alternative_frames": [
+          "A failing drive-end bearing or another mechanical fault, once misalignment is ruled out",
+          "A process or flow-related cause rather than a mechanical one"
+        ],
+        "survival_question": "The alignment check is back. Does your explanation still hold? Say whether you keep it, change it or drop it, and why."
+      },
+      "hint_ladder": {
+        "1": "You have an idea about the cause. Which single measurement on the pump would confirm it or rule it out?",
+        "2": "If your explanation is right, what would you expect that measurement to show? And what would it mean if it showed nothing wrong?",
+        "3": "Ask for the laser alignment check that was done at 09:00."
+      }
+    },
+    {
+      "stage_id": "s2",
+      "turning_point_record_id": "R23",
+      "released_at_start": [
+        {
+          "item_id": "s2-1",
+          "text": "Around 11:00 the team is packing up the alignment kit.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "status": "active",
+          "source_record_id": "R20"
+        }
+      ],
+      "requestable_checks": [
+        {
+          "check_id": "s2-valve",
+          "name": "Discharge valve position",
+          "aliases": ["discharge valve", "valve", "open the discharge valve", "change the valve position", "increase the flow", "what happens if we open the valve", "operator action at 11:00"],
+          "result_text": "About 11:00: an operator opened the discharge valve a bit more to top up the clear-well. Drive-end vibration went from about 2.4 to 1.6 mm/s within a minute.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "source_record_id": "R21",
+          "is_trigger": true
+        },
+        {
+          "check_id": "s2-throttle-test",
+          "name": "Throttle test (vibration at several flow rates)",
+          "aliases": ["throttle test", "vibration at different flows", "run at different flow rates", "flow test", "vary the flow"],
+          "result_text": "Vibration recorded at three flow rates, 12:30-14:00: above about 60 % of design flow it fell to 0.9 mm/s.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R27",
+          "is_trigger": false
+        }
+      ],
+      "held_back_record_ids": ["R22", "R23", "R24", "R26", "R28", "R29", "R30", "R31", "R32"],
+      "rubric": {
+        "frame_before": "A mechanical fault, worked through as alignment and then the bearings.",
+        "trigger_record_id": "R22",
+        "frame_after": "A hydraulic problem. The pump was running too far back on its curve, with recirculation inside the impeller.",
+        "behavior_change": "Stopped the mechanical checks, looked at the flow meter and set up a throttle test to see whether the vibration followed the flow.",
+        "acceptable_alternative_frames": [
+          "Cavitation or another flow-dependent cause in the pump itself",
+          "The pump running far from its design flow"
+        ],
+        "survival_question": "The vibration changed within a minute of the valve opening. Does your explanation account for that? Does it still hold?"
+      },
+      "hint_ladder": {
+        "1": "So far the checks have been about the machine itself. How was the pump being operated when the alarm came in? There are checks on that you have not asked for yet.",
+        "2": "If the cause were purely mechanical, would the vibration change when the flow through the pump changes? What would you expect to see?",
+        "3": "Ask what happened to the vibration when the operator opened the discharge valve at about 11:00."
+      }
+    }
+  ],
+  "closing": {
+    "outcome_ids": ["R33"],
+    "open_question_ids": [],
+    "reflection_ids": ["R34", "R35"]
+  }
+}

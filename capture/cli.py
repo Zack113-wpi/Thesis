@@ -9,6 +9,7 @@
     capture link --case <id>
     capture export --case <id> [--out <file>]
     capture costs [--case <id>]
+    capture load-case <case file>   (a hand-built case through Merge, e.g. the T1 fixture)
 
 Every command takes --db to use another database than config/capture.yaml's.
 """
@@ -21,6 +22,7 @@ from pathlib import Path
 
 import typer
 
+from capture.fixtures import CaseFileError, load_case_file
 from capture.runtime import CaptureApp, build_capture
 from capture.views import export_case, gaps_text, questions_text, show_text, trace_text
 from core.costs import cost_report, format_cost_report
@@ -263,6 +265,23 @@ def costs(case: str = typer.Option(None, "--case", help="Only calls for this cas
     """Token and cost totals from llm_calls."""
     capture = _build(db)
     typer.echo(format_cost_report(cost_report(capture.store.conn, capture.models, case_id=case)))
+
+
+@app.command("load-case")
+def load_case(
+    file: Path = typer.Argument(..., exists=True, dir_okay=False, help="A case file (YAML) of hand-built records."),
+    db: str = DB_OPTION,
+) -> None:
+    """Load a hand-built case through Merge. Use a fresh database: record IDs are given in order, and a
+    lesson built on the case refers to them."""
+    capture = _build(db)
+    try:
+        loaded = load_case_file(capture.store, capture.merge, file)
+    except CaseFileError as exc:
+        _fail(str(exc))
+    ids = list(loaded.temp_ids.values())
+    typer.echo(f"Loaded case {loaded.case_id}: {len(ids)} records ({ids[0]}–{ids[-1]}) "
+               f"from {len(loaded.input_ids)} input(s).")
 
 
 if __name__ == "__main__":

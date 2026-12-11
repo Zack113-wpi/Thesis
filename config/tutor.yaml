@@ -1,0 +1,9 @@
+# Tutor agent parameters. T1 needs only the paths; the thresholds, counts and fading rules
+# of PLAN.md §7 are added with the milestones that use them (T2 on).
+
+# The capture database the tutor reads, only through capture/retrieval.py (read-only).
+capture_db: data/db/capture.db
+# The tutor's own database (sessions, novice records, logs).
+tutor_db: data/db/tutor.db
+# Lesson scripts, one JSON file per lesson: <lessons_dir>/<lesson_id>.json
+lessons_dir: data/lessons

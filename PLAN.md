@@ -9,7 +9,8 @@ Progress:
 - **C5 done:** 156 offline tests plus 3 live tests. Report: `reports/c5_2026-12-10.md`.
 - **C6 done:** 172 offline tests. Reports: `reports/c6_2026-12-10.md` (summary) plus one per live run. Q16, Q18 and Q19 decided 2026-12-10 and applied before C7.
 - **C7 done:** 217 offline tests plus 5 live tests. Report: `reports/c7_2026-12-10.md`; API in `RETRIEVAL.md`. Harness run 3 with the final configuration: `reports/c6_2026-12-10_run3_final.md`.
-- Waiting for the go-ahead on T1. Q20 (§9) is new; it can wait until T6.
+- **T1 done:** 269 offline tests and 6 live tests pass. Report: `reports/t1_2026-12-11.md`. The mock lesson `data/lessons/pump_low_flow_mock.json` is waiting for your review (`reviewed: false`).
+- Waiting for the go-ahead on T2. Q20 and Q21 (§9) can wait until T6. Q8–Q15 come back before T2 starts.
 Deadline: 2027-05-01.
 
 ---
@@ -62,10 +63,12 @@ capture/
   proposals.py          checks and writes questions, vague-record flags and links (code)
   pipeline.py           ingest / question round / answer orchestration
   views.py              read-only show, gaps, trace and export for the CLI
+  fixtures.py           load a hand-built case file through Merge (`capture load-case`)
   retrieval.py          read-only API for the tutor
   harness.py            C6 synthetic-expert harness
   cli.py
 tutor/
+  config.py             typed view of config/tutor.yaml
   schema.py             enums, novice records, learner state, classifier output
   lesson.py             lesson-script schema + structural checks
   compiler.py  classifier.py  handler.py  learner_merge.py  ledger.py
@@ -76,6 +79,7 @@ prompts/harness/*.md    the C6 harness's passage selector (measuring instrument,
 data/
   inputs/               expert documents and transcripts
   cases/                synthetic cases, hidden full stories, fixtures
+                        (pump_low_flow/reference_case.yaml: the T1 fixture case)
   lessons/              lesson JSON (one per case)
   db/                   capture.db, tutor.db (gitignored)
 reports/                harness and simulation reports (committed)
@@ -564,6 +568,24 @@ Options:
 
 T1–T5 don't depend on this decision.
 
+**Q21 (raised at T1). What "links to a held-back hypothesis or decision" means for the compiler. Open; decide by T6.**
+
+The spec's lesson compiler checks that "no released item or check result links to a held-back hypothesis or decision". Read literally, as relations in the case, this rules out most of the data a novice needs. In the T1 fixture case, two records point at stage 2's held-back records:
+- the flow reading (R25) `supports` the expert's hydraulic hypothesis (R24);
+- the throttle-test result (R27) `supports` R24 and `led_to` the setpoint decision (R31).
+
+Under the literal reading, neither could be a requestable check. That is the evidence the stage is about.
+
+Options:
+- **(a) Literal:** no released item or check may come from a record with a relation to a held-back hypothesis or decision.
+- **(b) About the text (recommended):** the released text must not state or point to the held-back hypothesis or decision. Relations are the expert's interpretation and are never shown to the novice. The code checks:
+  - key terms (as in T1);
+  - the leak checker's similarity test against held-back records (T3);
+  - the source record itself is not held back (T1's `released_too_early`).
+- **(c) Literal, but only for interpretive relations:** `supports` and `rules_out` from evidence or cue records count; observations may always be released.
+
+The T1 mock lesson follows (b).
+
 The original questions, kept for the record:
 
 **Needed before C1–C3**
@@ -671,3 +693,39 @@ Added while building C7 (and applying Q16 and Q19):
   - `tests/case_fixture.py` restores it row by row, keeping its IDs and statuses, because re-running the agents would give a different case. Records are re-embedded with the test embedder.
   - This is test-only code that writes without Merge. T6 may need the same restore for the compiler.
 - **`python -m capture.cli`** now runs the CLI. Before, it printed nothing; only the `capture` script worked.
+
+Added while building T1:
+- **Fixture case:** the whole P-101 story as a careful capture would record it, `case_id: pump-p101-ref`.
+  - `reference_account.md` merges `first_pass.md` and the full story into one account, with no new facts.
+  - `reference_case.yaml` holds its 35 records, extracted by hand.
+  - `capture load-case` loads it through `Merge.merge`, input by input, so IDs, placement, relations, `triggered` links and the merge log are made as for extracted input.
+  - Anything Merge would change is an error in the file: a rejected or coerced record, a dropped relation, an unresolved trigger, or a near-duplicate.
+  - Record IDs are given in order, so the case must go into a fresh database to get R1–R35, the IDs the lesson uses. `check_lesson` catches a mismatch, because a referenced ID must be a record of the lesson's case.
+- **Case-file defaults:** omitted fields take the explicit defaults, except `source`. Every record must state its provenance.
+- **Sources in the fixture:** plant data, logs and measurements are `documented`; the technician's recollections, senses and reasoning are `expert_testimony`. "Fairly sure, maybe 70 percent" is recorded as confidence `medium`.
+- **Two turning points:**
+  - Stage 1: the alignment check comes back fine, and misalignment is dropped. The frame after is "unknown, still mechanical".
+  - Stage 2: the valve opening leads to the hydraulic reframe.
+
+  The story has one strong reframe, so stage 1 is the weaker turning point.
+- **Released text:** neutral data, written by hand. Every record of the case is placed: released, requestable, held back, or in the closing.
+- **Lesson schema:** field names as in the spec. Hint levels are the JSON keys "1", "2" and "3". Text fields are never blank. Each file is named `<lesson_id>.json`.
+- **Structural checks:** 11 problem codes (`tutor/lesson.py`). The three that T1 names are joined by consistency checks:
+  - IDs are unique;
+  - item types are right;
+  - the rubric trigger is the turning point's trigger, and the trigger check's record is the cue or linked to it;
+  - the turning point is held back;
+  - nothing is released before its reveal;
+  - tags match the record's current values;
+  - stages are in timeline order.
+
+  Each code has a broken copy that fails it, and fails nothing else.
+- **Key terms:** matched as whole words, ignoring case, with hyphens and spaces treated alike and an optional plural. The check covers everything the novice sees before a reveal:
+  - brief and stage-start items;
+  - check names, which show in the menu, and check results;
+  - hint texts and survival questions.
+
+  Aliases are not checked, since they are never shown.
+- **Check results carry no `status`** in the spec's schema, unlike released items. T2's handler will show a result with its record's current status from retrieval, so a disputed record still shows as disputed. This needs no schema change.
+- **`tutor lesson check <file or id> [--capture-db]`** runs the checks. It is an addition to the spec's tutor CLI, so a lesson can be checked after editing.
+- **`config/tutor.yaml`** has only paths so far (`capture_db`, `tutor_db`, `lessons_dir`). The thresholds come with T2. A path to the capture database lives only in config: the boundary test forbids naming it in `tutor/` code.
