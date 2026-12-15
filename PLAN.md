@@ -10,7 +10,8 @@ Progress:
 - **C6 done:** 172 offline tests. Reports: `reports/c6_2026-12-10.md` (summary) plus one per live run. Q16, Q18 and Q19 decided 2026-12-10 and applied before C7.
 - **C7 done:** 217 offline tests plus 5 live tests. Report: `reports/c7_2026-12-10.md`; API in `RETRIEVAL.md`. Harness run 3 with the final configuration: `reports/c6_2026-12-10_run3_final.md`.
 - **T1 done:** 269 offline tests and 6 live tests pass. Report: `reports/t1_2026-12-11.md`. The mock lesson `data/lessons/pump_low_flow_mock.json` is waiting for your review (`reviewed: false`).
-- Waiting for the go-ahead on T2. Q20 and Q21 (§9) can wait until T6. Q8–Q15 come back before T2 starts.
+- **T2 done:** 357 offline tests, 88 of them new. T2 has no LLM calls, so it adds no live tests. Report: `reports/t2_2026-12-15.md`. Q8–Q15 defaults confirmed 2026-12-15.
+- Waiting for the go-ahead on T3. Q22 (§9) can wait until T5's measurements. Q20 and Q21 can wait until T6.
 Deadline: 2027-05-01.
 
 ---
@@ -71,6 +72,8 @@ tutor/
   config.py             typed view of config/tutor.yaml
   schema.py             enums, novice records, learner state, classifier output
   lesson.py             lesson-script schema + structural checks
+  store.py              tutor.db tables (append-only, except the learner-state snapshot)
+  turn.py               plain data passed between a turn's code steps (facts, decision)
   compiler.py  classifier.py  handler.py  learner_merge.py  ledger.py
   summarizer.py  memory.py  policy.py  gate.py  responder.py  leak.py
   sequencer.py  session.py (turn loop)  sim.py (simulated novices)  cli.py
@@ -84,7 +87,8 @@ data/
   db/                   capture.db, tutor.db (gitignored)
 reports/                harness and simulation reports (committed)
 scripts/                demo runners behind the reports
-tests/                  unit tests; fakes.py (FakeLLM, FakeEmbedder); case_fixture.py (restores a `capture export`); live tests marked
+tests/                  unit tests; fakes.py (FakeLLM, FakeEmbedder); case_fixture.py (restores a `capture export`);
+                        tutor_fixture.py (T1 fixture case, scripted classifier outputs, stub embedder); live tests marked
 ```
 
 ---
@@ -229,6 +233,8 @@ Built at C7 and documented in `RETRIEVAL.md`:
 ### Tables (`tutor.db`)
 `sessions`, `turns`, `novice_records`, `novice_relations`, `novice_status_events`, `learner_state` (current snapshot) + `learner_state_log`, `policy_decisions`, `ledger_items`, `summaries`, `leak_checks`, `unmatched_requests`, `tp_outcomes`, `embedding_cache`, `llm_calls`.
 
+Added at T2 for the trace: `classifier_outputs`, `merge_log`, `ledger_events` (an item is open until it has a `closed` event), `handler_replies`, `early_requests` (Q12) and `gate_contexts`. `summaries`, `leak_checks`, `embedding_cache` and `llm_calls` come with T3.
+
 ### Turn loop (`tutor/session.py`)
 ```
 classify → handle check request → learner_merge → ledger → (summarize every N / on stage change)
@@ -331,6 +337,7 @@ This formalizes the spec's rules. The order and the phase conditions are my read
   | --- | --- |
   | `request_match_threshold` | 0.80 |
   | `menu_margin` | 0.05 |
+  | `menu_max_items` | 3 (added at T2) |
   | `probes_before_hint` | 2 |
   | `turns_before_ladder` | 6 |
   | `summarize_every_n_turns` | 4 |
@@ -477,7 +484,7 @@ Q1–Q7 are settled as listed, with the refinements from the 2026-12-09 discussi
 - **Q6:** two tiers, with the frame classifier in the strong tier. Dated model versions are pinned for thesis runs.
 - **Q7:** one pump-vibration scenario for both C6 and T1.
 
-Q8–Q15 use the defaults below. I'll flag them again before T2 in case anything learned by then changes them.
+Q8–Q15 use the defaults below. They were confirmed on 2026-12-15, before T2.
 
 **Q16 (raised at C2; decide by C6). Duplicates and contradictions between inputs. Decided 2026-12-10: (b) with the gap-rule change (rules skip disputed records).**
 
@@ -585,6 +592,22 @@ Options:
 - **(c) Literal, but only for interpretive relations:** `supports` and `rules_out` from evidence or cue records count; observations may always be released.
 
 The T1 mock lesson follows (b).
+
+**Q22 (raised at T2). A novice who keeps asking for other checks never gets past hint level 1. Open; decide after T5.**
+
+P15 starts the ladder (level 0 → 1) after 6 investigate turns without the trigger check. After that, only P13 (a help request) and P14 (unproductive turns) raise the level. Every check request counts as productive, including:
+- a request for a check already returned;
+- a request that is "not recorded in this case".
+
+So a novice who keeps asking for something can stay at level 1 for the whole session and never see the trigger. In the mock lesson, stage 1 offers 6 checks, and requests the case can't answer never run out.
+
+Options:
+- **(a) Keep as is.** The session ends at `sim_max_turns`, and the TP outcome is "missed".
+- **(b) Repeat P15:** raise the level by one every `turns_before_ladder` investigate turns since the last hint, up to 3. This is a policy-rule change.
+- **(c) Change what counts as productive:** a repeated or not-recorded check request is unproductive, so P14 escalates. This changes the spec's definition of an unproductive turn.
+- **(d) Both (b) and (c).**
+
+Recommendation: decide with T5's data. The "anchors on the first hypothesis" and "passive" personas will show whether this happens. Until then the code follows the spec (a).
 
 The original questions, kept for the record:
 
@@ -729,3 +752,51 @@ Added while building T1:
 - **Check results carry no `status`** in the spec's schema, unlike released items. T2's handler will show a result with its record's current status from retrieval, so a disputed record still shows as disputed. This needs no schema change.
 - **`tutor lesson check <file or id> [--capture-db]`** runs the checks. It is an addition to the spec's tutor CLI, so a lesson can be checked after editing.
 - **`config/tutor.yaml`** has only paths so far (`capture_db`, `tutor_db`, `lessons_dir`). The thresholds come with T2. A path to the capture database lives only in config: the boundary test forbids naming it in `tutor/` code.
+
+Added while building T2:
+- **Turn steps:** the session runs, in order:
+  1. the request handler matches each check query;
+  2. learner merge writes the classifier's changes (`TurnFacts`);
+  3. the policy decides (`Decision`), reading only the state, the facts and the ledger;
+  4. learner merge writes the decision;
+  5. the gate builds the context.
+
+  Learner merge is the only writer of novice records and learner state. The ledger decides what opens and closes. Turn 0 is the session start (the brief), and novice message n is turn n.
+- **Classifier output checks:**
+  - `check_query` is set only on a check request.
+  - `stance` is supports or contradicts on cited evidence, and "n/a" otherwise (Q9).
+  - Revise and drop need a target.
+  - A target must be a hypothesis of this session. Any other target is rejected and logged, and the record is kept without the relation.
+  - Released IDs the novice hasn't been shown are dropped and logged. The ones kept are stored on the record (Q10).
+- **Productive turn:**
+  - Any of: a new hypothesis, a revision, a drop (a drop counts as a revision), a check request, or a released item cited for the first time.
+  - Counted only in the investigate phase. Off-task turns don't count, and aren't investigate turns.
+  - Every hint resets the unproductive count, not only P14's. Otherwise a help request followed by one unproductive turn would climb two levels.
+- **P12** fires when the frame is committed and the phase is still frame. The table says "committed this turn". The two are the same in normal play, but this way an off-task turn that also commits can't leave the phase stuck at frame.
+- **P09** sends the next stage's brief itself, so there is one decision per turn. The brief carries the stage's start items and **the names of the checks new in this stage**, which are added to the menu (Q12). The plan said later stages get only `released_at_start`. Without the names, the novice wouldn't know the new checks exist.
+- **Hint level 3** releases the trigger check: its moves are `hint` and then `survival_prompt`. The mock lesson's level-3 hints said "Ask for …". They now say "Look at …", since the result comes with the hint.
+- **Q11 (held requests):** every request made before the first commit is held, whatever the handler replied. The commit releases all of them. If the trigger check is among them, P03 fires.
+- **Several requests in one turn:** one reply move covers them. It is `check_result` if any reply is a result, else `check_menu`, else `not_recorded`. Every reply is in the move's parameters, including "not available at this point" (Q12).
+- **Handler:**
+  - Exact name or alias comes first, ignoring case, punctuation and hyphens. Then embedding similarity, using each check's best similarity over its name and aliases.
+  - Exact or embedding matches on a later stage's check give "not available" (Q12).
+  - The check texts are embedded once per session.
+  - "Not recorded" is written as a `check_result` record that answers the request. A released result's record takes the check's confidence.
+- **Ledger readings** (`tutor/ledger.py`):
+  - **Check requests:** a request answered with a menu, or with "not available", stays open until a result for one of its candidate checks is released.
+  - **Predictions:** a prediction is linked to a result when it was made in the same turn as the request, or tests the same hypothesis.
+  - **Revisions:** revising a hypothesis closes its untested item and the contradictions on it.
+  - **Drops:** dropping a hypothesis closes its untested item and the predictions that test it.
+  - **Deflected questions** close at the stage's reveal.
+  - **Contradictions** close when the novice revises the hypothesis. The spec's "explains it" has no signal in the classifier output.
+- **Contradiction:** a new record that `supports` or `tests` a hypothesis that is dropped or revised. Revising a dropped hypothesis is allowed, as taking it up again. Its status stays dropped.
+- **TP outcome:** the hint level that counts is the one on the first reframing turn (Q8). The outcome is stored in `tp_outcomes`, with the levels at that turn and at the reveal.
+- **Gate:**
+  - The reveal takes the frames from the turning-point record, through retrieval, not from the lesson's rubric. The rubric's only text in any context is the survival question, which the novice is meant to see.
+  - **The expert's check sequence** is the lesson's checks whose records fall after the previous turning point and up to this one, in timeline order. The last stage also lists the checks made after its turning point.
+  - Records are shown without their relations, which name records the novice may not have seen.
+  - Statuses come from retrieval for released items as well as for checks.
+  - The `close` move shows the closing records.
+- **Support:** each session has a starting hint level and a `probes_before_hint` count. Both default to the config values; fading (T7) will set them from the learner's history.
+- **Modes:** T2 builds coach mode. Assessment and modeling come with T4, as the plan has them.
+- **Tutor replies** are stored from T3, when the responder exists. Until then, the memory view's raw turns hold the novice's messages only.

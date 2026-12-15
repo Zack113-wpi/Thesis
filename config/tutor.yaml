@@ -1,5 +1,6 @@
-# Tutor agent parameters. T1 needs only the paths; the thresholds, counts and fading rules
-# of PLAN.md §7 are added with the milestones that use them (T2 on).
+# Tutor agent parameters (PLAN.md §7). Each milestone adds the ones it uses: T2 the request
+# handler, policy and memory counts; T3 the summarizer and leak checker; T5 the simulations;
+# T7 the fading rules.
 
 # The capture database the tutor reads, only through capture/retrieval.py (read-only).
 capture_db: data/db/capture.db
@@ -7,3 +8,19 @@ capture_db: data/db/capture.db
 tutor_db: data/db/tutor.db
 # Lesson scripts, one JSON file per lesson: <lessons_dir>/<lesson_id>.json
 lessons_dir: data/lessons
+
+# Request handler: a check query that matches no name or alias exactly is matched by embedding.
+# A check matches when its similarity is at least request_match_threshold. If other checks are
+# within menu_margin of the best one, the novice gets a menu of at most menu_max_items names.
+request_match_threshold: 0.80
+menu_margin: 0.05
+menu_max_items: 3
+
+# Policy (coach mode).
+# Consecutive unproductive investigate turns before the hint level goes up one (P14).
+probes_before_hint: 2
+# Investigate turns without the trigger check before the ladder starts at level 1 (P15).
+turns_before_ladder: 6
+
+# Memory view: how many raw novice/tutor turns the responder sees.
+raw_turns_in_memory: 3

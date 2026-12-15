@@ -158,7 +158,7 @@
       "hint_ladder": {
         "1": "You have an idea about the cause. Which single measurement on the pump would confirm it or rule it out?",
         "2": "If your explanation is right, what would you expect that measurement to show? And what would it mean if it showed nothing wrong?",
-        "3": "Ask for the laser alignment check that was done at 09:00."
+        "3": "Look at the laser alignment check that was done at 09:00."
       }
     },
     {
@@ -211,7 +211,7 @@
       "hint_ladder": {
         "1": "So far the checks have been about the machine itself. How was the pump being operated when the alarm came in? There are checks on that you have not asked for yet.",
         "2": "If the cause were purely mechanical, would the vibration change when the flow through the pump changes? What would you expect to see?",
-        "3": "Ask what happened to the vibration when the operator opened the discharge valve at about 11:00."
+        "3": "Look at what happened to the vibration when the operator opened the discharge valve at about 11:00."
       }
     }
   ],
