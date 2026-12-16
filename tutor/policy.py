@@ -7,7 +7,7 @@
 | P02 | move off_task | `redirect` | none; not counted as unproductive |
 | P03 | this stage's trigger check answerable (committed) and not yet seen | `check_result` + `survival_prompt` | trigger seen; phase → survival |
 | P04 | check requested, phase frame, not committed | `prompt_commit` | request held until the commit (Q11) |
-| P05 | check requests answerable (committed, incl. held ones) | `check_result` / `check_menu` / `not_recorded` | phase frame → investigate |
+| P05 | check requests answerable (committed, incl. held ones) | `check_result` / `check_menu` / `not_recorded` | phase frame → investigate. Q26: in survival (answered and committed) and in reflect, the results go out with P07, P09 or P10, logged under that rule |
 | P06 | move ask_answer, not committed | `prompt_commit` | — |
 | P07 | phase survival, survival answered and committed this phase | `reveal` | hint → 4; TP outcome; phase → reflect |
 | P08 | phase survival | `survival_prompt` | — |
@@ -17,7 +17,7 @@
 | P12 | phase frame, committed | `probe` (first check) | phase → investigate |
 | P13 | ask_help or ask_answer, committed, phase investigate | `hint`, level + 1 | level 3 releases the trigger check → phase survival |
 | P14 | phase investigate, unproductive count ≥ probes_before_hint | `hint`, level + 1 | as P13 |
-| P15 | phase investigate, investigate turns ≥ turns_before_ladder, trigger not seen, level 0 | `hint` level 1 | — |
+| P15 | phase investigate, trigger not seen, level < 3, investigate turns since the last hint (or since the stage began) ≥ turns_before_ladder | `hint`, level + 1 | as P13 (Q22: repeats every turns_before_ladder turns) |
 | P16 | move question | `deflect_probe` | deflected question opens |
 | P17 | otherwise | `probe` (level 0) | — |
 
@@ -70,6 +70,7 @@ class PolicyInput:
     cfg: TutorConfig
     model_steps: tuple[ModelStep, ...] = ()  # modeling mode's walkthrough plan
     stage_start_turn: int = 0  # the turn the current stage began (its brief)
+    investigate_turns_at_last_hint: int = 0  # Q22: investigate_turns when this stage's last hint was given
 
 
 def _reply_param(req: Request) -> dict:
@@ -99,6 +100,7 @@ def _inputs(p: PolicyInput) -> dict:
         "requests": [_reply_param(r) for r in f.requests], "held": [r.record_id for r in p.held],
         "open_items": len(p.open_items), "probes_before_hint": s.support.probes_before_hint,
         "turns_before_ladder": p.cfg.turns_before_ladder, "turns_in_stage": f.turn - p.stage_start_turn,
+        "investigate_turns_since_hint": s.investigate_turns - p.investigate_turns_at_last_hint,
     }
 
 
@@ -131,6 +133,38 @@ def _missing_for_frame(p: PolicyInput) -> list[str]:
     if not any(r.record_type == NoviceRecordType.check_request for r in in_stage):
         missing.append("first_check")
     return missing + ["commitment"]
+
+
+def _after_trigger(p: PolicyInput) -> Decision | None:
+    """P07 (survival answered and committed: the reveal), P09 (reflection given: the next stage's
+    brief, or the close) and P10 (reflect, no reflection yet), or None when none of them matches."""
+    s, f = p.state, p.facts
+    stage = p.lesson.stages[s.stage_index]
+    # P07 -- survival answered and committed: the reveal.
+    if s.phase == Phase.survival and s.survival_answered and s.survival_committed:
+        return Decision(Rule.P07, [MoveStep(Move.reveal, {"stage_id": stage.stage_id,
+                                                          "record_ids": list(stage.held_back_record_ids)})],
+                        reveal=True, new_hint_level=HINT_REVEAL, new_phase=Phase.reflect,
+                        release_ids=list(stage.held_back_record_ids))
+    # P09 -- reflection given: next stage, or close.
+    if s.phase == Phase.reflect and f.reflection_given:
+        if s.stage_index + 1 < len(p.lesson.stages):
+            nxt = p.lesson.stages[s.stage_index + 1]
+            items = [i.item_id for i in nxt.released_at_start]
+            names = [c.name for c in nxt.requestable_checks]
+            return Decision(Rule.P09, [MoveStep(Move.brief, {"stage_id": nxt.stage_id, "item_ids": items,
+                                                             "new_checks": names})],
+                            release_ids=items, next_stage=True, new_phase=Phase.frame)
+        c = p.lesson.closing
+        ids = [*c.outcome_ids, *c.open_question_ids, *c.reflection_ids]
+        return Decision(Rule.P09, [MoveStep(Move.close, {"outcome_ids": c.outcome_ids,
+                                                         "open_question_ids": c.open_question_ids,
+                                                         "reflection_ids": c.reflection_ids})],
+                        release_ids=ids, new_phase=Phase.close)
+    # P10 -- reflect phase, no reflection yet.
+    if s.phase == Phase.reflect:
+        return Decision(Rule.P10, [MoveStep(Move.reflect_prompt, {"stage_id": stage.stage_id})])
+    return None
 
 
 def decide(p: PolicyInput) -> Decision:
@@ -175,8 +209,14 @@ def _decide(p: PolicyInput) -> Decision:
         return Decision(Rule.P04, [MoveStep(Move.prompt_commit, {
             "held_requests": [_reply_param(r) for r in p.held + f.requests]})], hold=f.requests)
 
-    # P05 -- any other answerable check request.
+    # P05 -- any other answerable check request. After the trigger (Q26) the results go out with
+    # the phase's own move when that row would match (P07, P09, P10), so requests do not postpone it.
     if answerable:
+        later = _after_trigger(p) if s.phase in (Phase.survival, Phase.reflect) else None
+        if later is not None:
+            later.moves = _reply_moves(answerable) + later.moves
+            later.release = answerable
+            return later
         new_phase = Phase.investigate if s.phase == Phase.frame else None
         return Decision(Rule.P05, _reply_moves(answerable), release=answerable, new_phase=new_phase)
 
@@ -184,38 +224,15 @@ def _decide(p: PolicyInput) -> Decision:
     if f.move_type == MoveType.ask_answer and not s.committed:
         return Decision(Rule.P06, [MoveStep(Move.prompt_commit, {"held_requests": []})])
 
-    # P07 -- survival answered and committed: the reveal.
-    if s.phase == Phase.survival and s.survival_answered and s.survival_committed:
-        return Decision(Rule.P07, [MoveStep(Move.reveal, {"stage_id": stage.stage_id,
-                                                          "record_ids": list(stage.held_back_record_ids)})],
-                        reveal=True, new_hint_level=HINT_REVEAL, new_phase=Phase.reflect,
-                        release_ids=list(stage.held_back_record_ids))
+    # P07, P09, P10 -- the reveal, then the reflection.
+    if (d := _after_trigger(p)) is not None:
+        return d
 
     # P08 -- survival not yet answered and committed.
     if s.phase == Phase.survival:
         return Decision(Rule.P08, [MoveStep(Move.survival_prompt, {
             "survival_question": stage.rubric.survival_question,
             "answered": s.survival_answered, "committed": s.survival_committed})])
-
-    # P09 -- reflection given: next stage, or close.
-    if s.phase == Phase.reflect and f.reflection_given:
-        if s.stage_index + 1 < len(p.lesson.stages):
-            nxt = p.lesson.stages[s.stage_index + 1]
-            items = [i.item_id for i in nxt.released_at_start]
-            names = [c.name for c in nxt.requestable_checks]
-            return Decision(Rule.P09, [MoveStep(Move.brief, {"stage_id": nxt.stage_id, "item_ids": items,
-                                                             "new_checks": names})],
-                            release_ids=items, next_stage=True, new_phase=Phase.frame)
-        c = p.lesson.closing
-        ids = [*c.outcome_ids, *c.open_question_ids, *c.reflection_ids]
-        return Decision(Rule.P09, [MoveStep(Move.close, {"outcome_ids": c.outcome_ids,
-                                                         "open_question_ids": c.open_question_ids,
-                                                         "reflection_ids": c.reflection_ids})],
-                        release_ids=ids, new_phase=Phase.close)
-
-    # P10 -- reflect phase, no reflection yet.
-    if s.phase == Phase.reflect:
-        return Decision(Rule.P10, [MoveStep(Move.reflect_prompt, {"stage_id": stage.stage_id})])
 
     # P11 -- frame phase before the commit: frame coaching only, no hints (Q15).
     if s.phase == Phase.frame and not s.committed:
@@ -233,8 +250,10 @@ def _decide(p: PolicyInput) -> Decision:
         # P14 -- enough unproductive turns in a row: one level up.
         if s.unproductive_count >= s.support.probes_before_hint:
             return _hint(p, Rule.P14)
-        # P15 -- long investigation without the trigger check: start the ladder.
-        if s.investigate_turns >= p.cfg.turns_before_ladder and not s.trigger_seen and level == 0:
+        # P15 -- long investigation without the trigger check: one level up, and again every
+        # turns_before_ladder investigate turns after the last hint, up to 3 (Q22).
+        since = s.investigate_turns - p.investigate_turns_at_last_hint
+        if since >= p.cfg.turns_before_ladder and not s.trigger_seen and level < HINT_MAX_BEFORE_REVEAL:
             return _hint(p, Rule.P15)
 
     # P16 -- a question: turn it back with a probe.
@@ -278,7 +297,11 @@ def _assess(p: PolicyInput) -> Decision:
     if d.rule == Rule.P04:
         return Decision(Rule.P04, [_ack("commitment", declined, d.moves[0].params["held_requests"])], hold=d.hold)
     if d.rule == Rule.P07:
-        return _assess_stage_end(p)
+        end = _assess_stage_end(p)
+        if d.release:  # Q26: results requested on the same turn go out first
+            end.moves = _reply_moves(d.release) + end.moves
+            end.release = d.release
+        return end
     if d.rule == Rule.P12:
         return Decision(Rule.P12, [_ack("checks", declined)], new_phase=Phase.investigate)
     if d.rule in (Rule.P09, Rule.P10):

@@ -42,6 +42,7 @@ Fields of a change:
 ## tp_comparison
 Compare the novice's explanation, as it stands after this message, with the rubric.
 - frame_match: frame_before if it matches the expert's frame before the turning point; frame_after if it matches the frame after; alternative if it matches one of the acceptable alternative frames; other if it is some other explanation; not_applicable if the novice has no explanation yet.
+  - When the expert's frame after mainly drops the frame before, without a new explanation ("Not X; the cause was unknown"), a novice who clearly drops the frame before matches frame_after, even if they give no new explanation. When the frame after names a new explanation, a drop alone is still not_applicable.
 - accounts_for_trigger: only if the novice has been shown the trigger cue (see the rubric). yes if their explanation takes the cue into account and they refer to it; partial if they mention the cue but don't fit it into their explanation; no if their explanation ignores it. not_applicable if they have not been shown it.
 - survival_response: only when the phase is survival (the tutor has just asked whether their explanation still holds): preserve (keeps it unchanged), elaborate (keeps it and adds to it), question (questions the new data or asks something), reframe (changes or drops it). Otherwise not_applicable.
 

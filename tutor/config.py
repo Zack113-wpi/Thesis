@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,6 +19,8 @@ class TutorConfig(BaseModel):
     request_match_threshold: float = Field(gt=0, le=1)
     menu_margin: float = Field(ge=0, lt=1)
     menu_max_items: int = Field(ge=2)
+    request_matcher: Literal["llm", "embedding"]
+    request_matcher_candidates: int = Field(ge=1)
     probes_before_hint: int = Field(ge=1)
     turns_before_ladder: int = Field(ge=1)
     raw_turns_in_memory: int = Field(ge=0)

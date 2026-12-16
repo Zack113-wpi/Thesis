@@ -26,6 +26,7 @@ available at this point" (logged as an early request), like a later stage's chec
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, replace
 
 from capture.retrieval import CaptureReader
@@ -41,6 +42,7 @@ from tutor.lesson import Lesson
 from tutor.memory import NO_SUMMARY
 from tutor.modeling import ModelStep, model_steps
 from tutor.policy import PolicyInput, decide
+from tutor.request_matcher import RequestMatcher
 from tutor.responder import Reply, Responder
 from tutor.schema import (
     ChangeType,
@@ -117,7 +119,7 @@ class TutorSession:
         has the classifier, summarizer and responder; the leak checker embeds with `leak_embedder`
         (default: `embedder`)."""
         data = LessonData.load(lesson, reader)
-        handler = RequestHandler(lesson, cfg, embedder)
+        handler = RequestHandler(lesson, cfg, embedder, matcher=RequestMatcher(llm) if llm else None)
         support = support or Support(start_hint_level=0, probes_before_hint=cfg.probes_before_hint)
         if mode != Mode.coach:  # no hints in assessment or modeling
             support = support.model_copy(update={"start_hint_level": 0})
@@ -155,7 +157,7 @@ class TutorSession:
                 allowed=[*self._shown(state), message])
             output, source = classification.output, "llm"
 
-        replies = [self._match(c.check_query) if c.change_type == ChangeType.check_request else None
+        replies = [self._match(c.check_query, message) if c.change_type == ChangeType.check_request else None
                    for c in output.changes]
         with self.store.transaction():
             facts, msg_id = self.merge.apply_changes(output, message, replies, source)
@@ -173,7 +175,8 @@ class TutorSession:
         p = PolicyInput(state=state, facts=facts, open_items=ledger.open_items(),
                         held=held_requests(self.store, state), records=self.store.records(state.session_id),
                         lesson=self.lesson, handler=self.handler, cfg=self.cfg, model_steps=tuple(self.steps),
-                        stage_start_turn=self._stage_start_turn())
+                        stage_start_turn=self._stage_start_turn(),
+                        investigate_turns_at_last_hint=self._investigate_turns_at_last_hint())
         decision = decide(p)
         self.store.add_decision(state.session_id, facts.turn, state.stage_id, state.phase.value,
                                 decision.rule.value, [m.as_dict() for m in decision.moves], decision.inputs)
@@ -225,13 +228,36 @@ class TutorSession:
             "AND cause <> 'start'", (self.session_id,)).fetchone()
         return row[0] or 0
 
-    def _match(self, query: str) -> HandlerReply:
+    def _investigate_turns_at_last_hint(self) -> int:
+        """Q22: the current stage's investigate-turn count when its hint level last changed (0 if it
+        has not changed in this stage). P15 counts the turns since then."""
+        stage = self.state.stage_id
+        last_hint = None
+        rows = self.store.conn.execute(
+            "SELECT turn, field, old_value, new_value FROM learner_state_log WHERE session_id = ? "
+            "AND field IN ('hint_level', 'investigate_turns') AND cause <> 'start' ORDER BY log_id",
+            (self.session_id,)).fetchall()
+        for r in rows:
+            if r["field"] == "hint_level" and (json.loads(r["old_value"]) or {}).get(stage) != \
+                    (json.loads(r["new_value"]) or {}).get(stage):
+                last_hint = r["turn"]
+        if last_hint is None:
+            return 0
+        count = 0
+        for r in rows:
+            if r["field"] == "investigate_turns" and r["turn"] <= last_hint:
+                count = json.loads(r["new_value"])
+        return count
+
+    def _match(self, query: str, message: str = "") -> HandlerReply:
         """The handler's reply. Modeling mode matches every stage's checks, and a check the walkthrough
-        has not shown yet is "not available at this point"."""
+        has not shown yet is "not available at this point". Runs before the turn's transaction: the
+        request matcher may call the LLM."""
         state = self.state
+        ctx = {"session_id": state.session_id, "turn": state.turn + 1, "stage_id": state.stage_id}
         if state.mode != Mode.model:
-            return self.handler.match(query, state.stage_index)
-        reply = self.handler.match(query, len(self.lesson.stages) - 1)
+            return self.handler.match(query, state.stage_index, message, ctx)
+        reply = self.handler.match(query, len(self.lesson.stages) - 1, message, ctx)
         if reply.kind == ReplyKind.result and reply.check_ids[0] not in state.released_ids:
             return replace(reply, kind=ReplyKind.not_available)
         return reply

@@ -9,11 +9,17 @@ tutor_db: data/db/tutor.db
 # Lesson scripts, one JSON file per lesson: <lessons_dir>/<lesson_id>.json
 lessons_dir: data/lessons
 
-# Request handler: a check query that matches no name or alias exactly is matched by embedding.
-# A check matches when its similarity is at least request_match_threshold. Q23 (2026-12-16): 0.50,
-# from probes with text-embedding-3-small (matches scored 0.50-0.93, unrecorded checks up to 0.47);
-# recalibrate in T5. If other checks are
-# within menu_margin of the best one, the novice gets a menu of at most menu_max_items names.
+# Request handler: a check query that matches no name or alias exactly goes to the matcher.
+# request_matcher: llm (Q23 option c, decided 2026-12-16 after T5): tutor.request_matcher (cheap tier)
+#   sees the request and the request_matcher_candidates checks with the highest embedding
+#   similarity, from every stage, and picks the ones asked for, or none. If its call fails, the
+#   embedding rule below is used for that request.
+# request_matcher: embedding: a check matches when its similarity is at least
+#   request_match_threshold (0.50, from T3's probes; T5 found a third of these matches wrong). If
+#   other checks are within menu_margin of the best one, the novice gets a menu.
+# A menu has at most menu_max_items names, either way.
+request_matcher: llm
+request_matcher_candidates: 3
 request_match_threshold: 0.50
 menu_margin: 0.05
 menu_max_items: 3

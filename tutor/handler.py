@@ -8,14 +8,19 @@ with its source tag. Several close matches return a short menu to pick from. No 
 Order of matching, for the current stage index k:
 1. exact name or alias among the checks of stages 0..k;
 2. exact name or alias among the checks of later stages → `not_available` (Q12);
-3. embedding similarity among the checks of stages 0..k;
-4. embedding similarity among the checks of later stages → `not_available` (Q12);
-5. otherwise `not_recorded`.
+3. with `request_matcher: llm` (Q23, decided 2026-12-16): the request matcher (tutor.request_matcher,
+   cheap tier) picks from the `request_matcher_candidates` checks with the highest embedding
+   similarity, from every stage. Its first pick gives the reply: a result, or `not_available` for a
+   later stage's check; two or more picks available now give a menu of those; no pick gives
+   `not_recorded`. If the call fails twice, steps 4-5 decide;
+4. embedding similarity among the checks of stages 0..k;
+5. embedding similarity among the checks of later stages → `not_available` (Q12);
+6. otherwise `not_recorded`.
 
 Exact means equal after normalizing: lower case, punctuation removed, hyphens and runs of spaces
 read as one space. A check's similarity to a query is the best similarity over its name and
-aliases. A check matches when that is at least `request_match_threshold`; when several checks are
-within `menu_margin` of the best, the reply is a menu of up to `menu_max_items` names.
+aliases. In steps 4-5 a check matches when that is at least `request_match_threshold`; when several checks
+are within `menu_margin` of the best, the reply is a menu. A menu has at most `menu_max_items` names.
 
 The handler only matches. Whether and when a result is released is the policy's decision
 (Q11: a result asked for before the first commit is held until the novice commits).
@@ -31,6 +36,7 @@ import numpy as np
 from core.embeddings import Embedder
 from tutor.config import TutorConfig
 from tutor.lesson import Lesson, RequestableCheck
+from tutor.request_matcher import RequestMatcher
 from tutor.schema import ReplyKind
 
 
@@ -45,7 +51,7 @@ class HandlerReply:
     kind: ReplyKind
     check_ids: tuple[str, ...]  # result / not_available: one; menu: two or more; not_recorded: none
     scores: tuple[float, ...]  # similarity per check ID (1.0 for an exact match)
-    matched_by: str  # exact | embedding | none
+    matched_by: str  # exact | llm | embedding | none
     best_check_id: str  # for not_recorded: the closest check below the threshold, or "none"
     best_score: float
 
@@ -57,10 +63,12 @@ class _Entry:
 
 
 class RequestHandler:
-    def __init__(self, lesson: Lesson, cfg: TutorConfig, embedder: Embedder | None = None):
+    def __init__(self, lesson: Lesson, cfg: TutorConfig, embedder: Embedder | None = None,
+                 matcher: RequestMatcher | None = None):
         self.lesson = lesson
         self.cfg = cfg
         self.embedder = embedder
+        self.matcher = matcher if cfg.request_matcher == "llm" else None
         self.entries = [_Entry(c, i) for i, s in enumerate(lesson.stages) for c in s.requestable_checks]
         self.by_id = {e.check.check_id: e for e in self.entries}
         self._texts: list[tuple[str, str]] = [(e.check.check_id, t) for e in self.entries
@@ -79,7 +87,9 @@ class RequestHandler:
         """Checks the novice can get in stage `stage_index`: its own and earlier stages' (Q12)."""
         return [e.check for e in self.entries if e.stage_index <= stage_index]
 
-    def match(self, query: str, stage_index: int) -> HandlerReply:
+    def match(self, query: str, stage_index: int, message: str = "", context: dict | None = None) -> HandlerReply:
+        """`message` is the novice's whole message (for the request matcher); `context` goes to its
+        llm_calls row."""
         now = [e for e in self.entries if e.stage_index <= stage_index]
         later = [e for e in self.entries if e.stage_index > stage_index]
         q = normalize_query(query)
@@ -98,6 +108,10 @@ class RequestHandler:
             return HandlerReply(ReplyKind.not_recorded, (), (), "none", "none", 0.0)
         scores = self._scores(query)
         ranked_now = self._ranked(scores, now)
+        if self.matcher is not None:
+            hit = self._llm_reply(query, message, scores, stage_index, ranked_now, context)
+            if hit:
+                return hit
         hit = self._embedding_reply(ranked_now, ReplyKind.result)
         if hit:
             return hit
@@ -127,6 +141,24 @@ class RequestHandler:
     def _ranked(scores: dict[str, float], entries: list[_Entry]) -> list[tuple[str, float]]:
         ranked = [(e.check.check_id, scores[e.check.check_id]) for e in entries]
         return sorted(ranked, key=lambda kv: -kv[1])
+
+    def _llm_reply(self, query: str, message: str, scores: dict[str, float], stage_index: int,
+                   ranked_now: list[tuple[str, float]], context: dict | None) -> HandlerReply | None:
+        top = self._ranked(scores, self.entries)[: self.cfg.request_matcher_candidates]
+        chosen = self.matcher.choose(query, message, [self.check(cid) for cid, _ in top], context)
+        if chosen is None:  # failed twice: the embedding rule decides
+            return None
+        if not chosen:
+            best_id, best = ranked_now[0] if ranked_now else ("none", 0.0)
+            return HandlerReply(ReplyKind.not_recorded, (), (), "llm", best_id, best)
+        now = [cid for cid in chosen if self.stage_of(cid) <= stage_index]
+        if len(now) >= 2:
+            ids = tuple(now[: self.cfg.menu_max_items])
+            return HandlerReply(ReplyKind.menu, ids, tuple(round(scores[c], 4) for c in ids), "llm", ids[0],
+                                scores[ids[0]])
+        first = chosen[0]
+        kind = ReplyKind.result if self.stage_of(first) <= stage_index else ReplyKind.not_available
+        return HandlerReply(kind, (first,), (round(scores[first], 4),), "llm", first, scores[first])
 
     def _embedding_reply(self, ranked: list[tuple[str, float]], kind: ReplyKind) -> HandlerReply | None:
         if not ranked or ranked[0][1] < self.cfg.request_match_threshold:

@@ -16,7 +16,8 @@ Progress:
 - **T4 done:** 420 offline tests, 25 of them new, plus live runs of each mode through `tutor run`. Report: `reports/t4_2026-12-16.md`; live transcripts: `reports/t4_2026-12-16_live.md`.
 - Q25 decided 2026-12-16, option (b), and applied at the start of T5.
 - **T5 done:** 441 offline tests, 21 of them new, plus 20 live simulated sessions (4 personas × 5) and a leak audit. Report: `reports/t5_2026-12-16.md`; tables: `reports/t5_2026-12-16_sims.md`; transcripts: `reports/t5_2026-12-16_transcripts.md`. Live cost ≈ $3.80.
-- Waiting for the go-ahead on T6, and for decisions on Q22, Q23, Q26 and Q27 (T5 data in the report). Q24: T5 supports keeping 0.70 with the judge off. Q20 and Q21 can wait until T6.
+- Q22 (b), Q23 (c), Q26 (b) and Q27 (b)+(c) decided 2026-12-16 and applied before T6; Q27 (c) is part of T6. 461 offline tests, 20 of them new; the tutor live tests pass. Report: `reports/t5_decisions_2026-12-16.md`. See §9 and "Added after T5" at the end. Q24 stays at 0.70 with the judge off.
+- **T6 started 2026-12-16.** Q20 and Q21 are decided at T6.
 Deadline: 2027-05-01.
 
 ---
@@ -88,6 +89,7 @@ tutor/
   views.py              read-only text views for `tutor state` and `tutor trace` (T4)
   sim.py                simulated novices: persona loader, the LLM novice, one run through the real tutor (T5)
   sim_report.py         T5 metrics from tutor.db, the optional leak-judge audit, the markdown report (T5)
+  request_matcher.py    the request matcher agent: which recorded check a request asks for (Q23 c)
   sequencer.py  session.py (turn loop)  cli.py
 prompts/capture/*.md  prompts/tutor/*.md  (tutor/sim_novice.md and tutor/sim_personas.md: the T5 personas)
 prompts/harness/*.md    the C6 harness's passage selector (measuring instrument, not an agent)
@@ -280,7 +282,7 @@ This formalizes the spec's rules. The order and the phase conditions are my read
 | P02 | move = off_task | `redirect` | None; not counted as unproductive |
 | P03 | Trigger check requested and committed | `check_result` + `survival_prompt` | trigger_seen; phase → survival |
 | P04 | Check requested, phase = frame, not committed | `prompt_commit` (check noted; result released after the commit) | See Q11 |
-| P05 | Check requested (any other) | `check_result` / `check_menu` / `not_recorded` | Ledger; phase frame → investigate if committed |
+| P05 | Check requested (any other) | `check_result` / `check_menu` / `not_recorded` | Ledger; phase frame → investigate if committed. Q26: in survival (answered and committed) and in reflect, the reply goes out first and P07, P09 or P10 still fires, logged under that rule |
 | P06 | move = ask_answer, not committed | `prompt_commit` | — |
 | P07 | phase = survival, survival answered and committed this phase | `reveal` | hint → 4; TP outcome computed; phase → reflect |
 | P08 | phase = survival | `survival_prompt` (re-asks; asks for a commitment) | — |
@@ -290,7 +292,7 @@ This formalizes the spec's rules. The order and the phase conditions are my read
 | P12 | phase = frame, committed this turn | `probe` ("What will you check first?") | phase → investigate |
 | P13 | ask_help or ask_answer, committed, phase = investigate | `hint`, level + 1 (max 3) | Level 3 releases the trigger check → phase → survival |
 | P14 | unproductive_count ≥ `probes_before_hint` | `hint`, level + 1 | Count reset |
-| P15 | investigate_turns ≥ `turns_before_ladder`, trigger not seen, level 0 | `hint` level 1, aimed at the trigger check | — |
+| P15 | trigger not seen, level < 3, investigate turns since the last hint (or since the stage began, at level 0) ≥ `turns_before_ladder` | `hint` one level up, aimed at the trigger check | as P13 (Q22: repeats every `turns_before_ladder` turns) |
 | P16 | move = question | `deflect_probe` | Ledger: deflected question opens |
 | P17 | Otherwise | `probe` (level 0) | — |
 
@@ -361,7 +363,9 @@ This formalizes the spec's rules. The order and the phase conditions are my read
 
   | Parameter | Start value |
   | --- | --- |
-  | `request_match_threshold` | 0.50 (Q23; was 0.80) |
+  | `request_matcher` | llm (Q23 c, after T5; `embedding` keeps the threshold rule) |
+  | `request_matcher_candidates` | 3 (added after T5) |
+  | `request_match_threshold` | 0.50 (Q23; was 0.80). Since Q23 (c), used only by `request_matcher: embedding` and when the matcher's call fails |
   | `menu_margin` | 0.05 |
   | `menu_max_items` | 3 (added at T2) |
   | `probes_before_hint` | 2 |
@@ -493,6 +497,7 @@ Build order: C1 → C7, then T1 → T8. I stop after each milestone with test re
 - `tutor lesson approve` works.
 - A diff report against the hand-built reference lesson exists.
 - The default rules for assigning records to released, requestable, held back or excluded will be proposed to you at T6.
+- The compiler flags turning points whose frame after names no new explanation, for the reviewer (Q27 c).
 
 **T7. Sequencer + multi-session.** Done when:
 - 3–5 linked fixture cases and lessons exist.
@@ -623,7 +628,7 @@ Options:
 
 The T1 mock lesson follows (b).
 
-**Q22 (raised at T2). A novice who keeps asking for other checks never gets past hint level 1. Open; decide after T5.**
+**Q22 (raised at T2). A novice who keeps asking for other checks never gets past hint level 1. Decided 2026-12-16: (b), applied before T6.**
 
 P15 starts the ladder (level 0 → 1) after 6 investigate turns without the trigger check. After that, only P13 (a help request) and P14 (unproductive turns) raise the level. Every check request counts as productive, including:
 - a request for a check already returned;
@@ -647,7 +652,9 @@ T5 data (2026-12-16):
 
 New recommendation: (b). It bounds the time at each level without changing the spec's definition of unproductive. (c) would fire often: T5 had 52 repeat and 30 not-recorded requests.
 
-**Q23 (raised at T3). The request handler's threshold (`request_match_threshold` 0.80) is far above real embedding scores. Decided 2026-12-16: (a), 0.50; recalibrate in T5.**
+Applied 2026-12-16: P15 fires when investigate turns since the stage's last hint (or since the stage began) reach `turns_before_ladder`, up to level 3. P05 still comes first, so the repeat fires on the novice's next turn that isn't a check request.
+
+**Q23 (raised at T3). The request handler's threshold (`request_match_threshold` 0.80) is far above real embedding scores. Decided 2026-12-16: (a), 0.50; recalibrate in T5. After T5, decided 2026-12-16: (c), the request matcher, applied before T6.**
 
 With `text-embedding-3-small`, requests that should match score 0.36–0.93 against the right check, and requests for checks the case doesn't have score 0.36–0.47 (8 and 6 probe queries, `reports/t3_2026-12-16.md`). At 0.80, 3 of the 8 match; at 0.50, 7 of the 8 (one as a menu) and no false match, with a thin margin. In the live run "What was the plant doing that night?" (0.36) got "not recorded" although the case has "Plant operating conditions".
 
@@ -664,6 +671,12 @@ T5 data (2026-12-16): 168 requests were matched by embedding. Hand-labelled, 101
 - The 30 "not recorded" requests were all really absent from the case, except one that should have been "not available yet".
 
 New recommendation: (c), a cheap-LLM matcher (`tutor.request_matcher`) over the top 3 embedding candidates, used only when there is no exact match. It may return "none". This is what Q19 chose for the capture harness. (b) would store a check name as the novice's own words.
+
+Applied 2026-12-16 (`request_matcher: llm`). The matcher may return more than one ID: two or more available now give the spec's menu. Replayed live on T5's 164 distinct non-exact requests (second prompt version):
+- Of the 101 right embedding matches: 94 identical, 3 narrowed (a menu became the right single check), 4 now "not recorded" (three ask how the noise changes with flow, where the throttle test records vibration; one asks for a "safe valve position").
+- Of the 59 wrong ones: 55 now "not recorded", 1 now "not available yet" (correct), 3 still get a result (two give the flow reading the novice already had).
+- Of the 30 unmatched: 27 unchanged; "which valve was used to throttle P-101" is now "not available yet", as it should be.
+- 328 calls over two prompt versions, all valid first time, ≈ $0.04 in total.
 
 **Q24 (raised at T3). The leak checker's threshold (`leak_threshold` 0.85) catches only near-copies. Decided 2026-12-16: (a), 0.70, judge off; T5 measures false blocks.**
 
@@ -695,7 +708,7 @@ Options:
 
 Recommendation: (b).
 
-**Q26 (raised at T5). Check requests postpone the reveal and the reflection. Open.**
+**Q26 (raised at T5). Check requests postpone the reveal and the reflection. Decided 2026-12-16: (b), applied before T6.**
 
 P05 comes before P07–P10 in the coach table. So in the survival phase, a novice who has answered the survival question and committed gets no reveal while every message also asks for a check. In the reflect phase, the reflection prompt waits the same way.
 
@@ -708,7 +721,9 @@ Options:
 
 Recommendation: (b). This is a policy-table change.
 
-**Q27 (raised at T5). A bare "drop" scores as missed, even when the expert's frame after is a drop. Open.**
+Applied 2026-12-16: P05's reply moves go out first and P07, P09 or P10 still fires, logged under that rule. In assessment mode the stage end (P07) keeps the results. Survival not yet answered and committed stays P05.
+
+**Q27 (raised at T5). A bare "drop" scores as missed, even when the expert's frame after is a drop. Decided 2026-12-16: (b) and (c). (b) applied before T6; (c) is part of T6.**
 
 Stage 1's turning point (R16) has frame after "Not misalignment. The cause was unknown…". Ten novices (all answer_seeker and passive runs) said "I'd drop misalignment; not sure what it is". The classifier labels a drop with no new explanation `frame_match: not_applicable`, so Q8 scores it missed.
 
@@ -718,6 +733,8 @@ Options:
 - **(c) T6's compiler flags turning points whose frame after names no new explanation,** for the reviewer.
 
 Recommendation: (b) plus (c). This changes the rubric that drives the TP metric.
+
+Applied 2026-12-16, (b): a line under `frame_match` in the classifier prompt. Replayed live on T5's 118 survival-phase classifier calls: all 11 stage-1 drop messages now match `frame_after` (accounts for trigger still yes), no stage-2 drop does, and the other changes are between `alternative` and `frame_after`, which score the same. ≈ $1.20. (c) is part of T6.
 
 The original questions, kept for the record:
 
@@ -1008,3 +1025,14 @@ Added while building T5:
   - Key terms now match as in `lesson.key_terms_in` (hyphens and spaces alike, plural "s"/"es").
   - Nothing is checked once every held-back record is revealed. Before this, a term variant blocked drafts at the last reveal although nothing was left to leak.
 - **CLI:** `tutor sim` (persona or all; runs numbered on per persona; `--quiet`; prints the cost) and `tutor sim-report` (several `--tutor-db`, `--audit`, `--out`).
+
+Added after T5 (decisions of 2026-12-16, applied before T6):
+- **Q22 (P15 repeats):** `PolicyInput.investigate_turns_at_last_hint` is read from `learner_state_log` (the investigate-turn count at the stage's last hint-level change, 0 if none). The decision's inputs log `investigate_turns_since_hint`.
+- **Q26 (results go out with the phase move):** P07, P09 and P10 are one helper, `_after_trigger`. P05 in survival or reflect calls it, and prepends its reply moves when one of them matches.
+- **Q23 (request matcher):**
+  - `tutor/request_matcher.py`, prompt `prompts/tutor/request_matcher.md`, cheap tier.
+  - The matcher sees each candidate's ID, name and aliases, never a result.
+  - The handler takes the matcher from the session (only when the session has an LLM client) and calls it before the turn's transaction.
+  - `matched_by` is `llm` for its replies, including its "not recorded".
+  - The T5 report's "Requests matched by embedding" section is now "Requests matched without an exact name", with a `by` column.
+- **Q27 (b):** the classifier prompt line only; no code change.

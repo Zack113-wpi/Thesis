@@ -473,6 +473,16 @@ def test_a_clean_classifier_output_is_stored_as_given(start, store):
     assert {x["outcome"] for x in leak_rows(sess, "classifier", 1)} == {"kept"}
 
 
+def test_classifier_prompt_lets_a_clear_drop_match_a_drop_frame_after():
+    """Q27 (b): when the expert's frame after is mainly a drop, a clear drop matches frame_after."""
+    from core.prompts import load_prompt
+    system = load_prompt(CLASSIFIER).render({k: "" for k in (
+        "phase", "stage_id", "rubric", "released", "current_frame", "active_hypothesis_ids", "hypotheses",
+        "open_items", "tutor_last_message", "message")})[0]["content"]
+    assert "a novice who clearly drops the frame before matches frame_after" in system
+    assert "When the frame after names a new explanation, a drop alone is still not_applicable." in system
+
+
 def test_classifier_retries_are_logged(start, store):
     bad = out("request_check", request("flow")).model_dump(mode="json")
     bad["changes"][0]["check_query"] = "none"  # a check_request without a query

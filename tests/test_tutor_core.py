@@ -36,6 +36,7 @@ from tests.tutor_fixture import (
     out,
     request,
 )
+from tutor import templates
 from tutor.config import load_tutor_config
 from tutor.gate import LessonData, build_context
 from tutor.handler import RequestHandler, normalize_query
@@ -374,6 +375,41 @@ def test_the_six_turn_ladder_starts_at_level_one(start, cfg):
     assert json.loads(p15[0]["moves_json"])[0]["params"]["level"] == 1
 
 
+def _hypothesis(i: int):
+    return (f"Maybe it is cause {i}.", out("elaborate", ch("new_hypothesis", f"Cause {i}.")))
+
+
+def test_the_ladder_repeats_every_six_investigate_turns(start, cfg):
+    """Q22 (b): P15 raises the level again every turns_before_ladder investigate turns since the last
+    hint, up to 3, where the trigger is released."""
+    sess, _ = start()
+    frame_and_commit(sess)
+    checks = ("bearing temperature", "spectrum", "listen", "operating conditions", "flow")
+    script = []
+    for i in range(18):
+        script.append((f"Show me the {checks[i // 2 % 5]}.", out("request_check", request(checks[i // 2 % 5])))
+                      if i % 2 == 0 else _hypothesis(i))
+    results = run(sess, script)
+    p15 = [(i, m) for i, (r, m) in enumerate(results) if r == "P15"]
+    assert [i for i, _ in p15] == [5, 11, 17] and cfg.turns_before_ladder == 6
+    assert p15[-1][1] == ["hint", "survival_prompt"] and sess.state.phase == Phase.survival
+    rows = [d for d in sess.store.decisions(sess.session_id) if d["rule_id"] == "P15"]
+    levels = [json.loads(d["moves_json"])[0]["params"]["level"] for d in rows]
+    since = [json.loads(d["inputs_json"])["investigate_turns_since_hint"] for d in rows]
+    assert levels == [1, 2, 3] and since == [6, 6, 6]
+
+
+def test_the_ladder_counts_from_any_hint(start):
+    """A P13 hint restarts the P15 count."""
+    sess, _ = start()
+    frame_and_commit(sess)
+    results = run(sess, [_hypothesis(1), _hypothesis(2), ("Help?", out("ask_help"))]
+                  + [_hypothesis(i) for i in range(3, 10)])
+    rules = [r for r, _ in results]
+    assert rules[2] == "P13" and rules.index("P15") == 8  # 6 investigate turns after the P13 hint
+    assert sess.state.hint_level["s1"] == 2
+
+
 def test_hint_levels_never_skip_except_to_the_reveal(start, store, lesson, reader, cfg):
     sessions = []
     for runner in (run_main, run_hints):
@@ -392,6 +428,59 @@ def test_hint_levels_never_skip_except_to_the_reveal(start, store, lesson, reade
                     assert row["cause"] == "P07"
                 else:
                     assert level == old[stage] + 1 and row["cause"] in ("P13", "P14", "P15")
+
+
+# Q26 (b): after the trigger, a check request no longer postpones the reveal or the reflection.
+
+def _to_survival(sess) -> str:
+    hyp = frame_and_commit(sess)
+    r = sess.step("Let me see the alignment check.", out("request_check", request("alignment", target=hyp)))
+    assert r.rule == "P03" and sess.state.phase == Phase.survival
+    return hyp
+
+
+def _result_text(lesson, check_id: str) -> str:
+    return next(c.result_text for st in lesson.stages for c in st.requestable_checks if c.check_id == check_id)
+
+
+def _shown(sess, lesson, check_id: str) -> bool:
+    return any(r.content == _result_text(lesson, check_id) for r in records(sess, "check_result"))
+
+
+def test_a_check_before_the_survival_answer_still_gets_only_its_result(start):
+    sess, _ = start()
+    _to_survival(sess)
+    r = sess.step("And the spectrum?", out("request_check", request("spectrum")))
+    assert (r.rule, r.moves) == ("P05", ["check_result"]) and sess.state.phase == Phase.survival
+
+
+def test_the_reveal_goes_out_with_a_result_asked_for_on_the_same_turn(start, lesson, reader):
+    sess, _ = start()
+    hyp = _to_survival(sess)
+    r = sess.step("Not misalignment then. I commit to a bearing problem. And the spectrum?",
+                  out("reframe", ch("drop_hypothesis", "Not misalignment.", target=hyp),
+                      ch("new_hypothesis", "A bearing problem."), commit("A bearing problem."), request("spectrum"),
+                      accounts="yes", match="alternative", survival="reframe"))
+    assert (r.rule, r.moves) == ("P07", ["check_result", "reveal"])
+    assert sess.state.phase == Phase.reflect and sess.state.revealed_stages == ["s1"]
+    assert _shown(sess, lesson, "s1-spectrum") and not sess.state.held_request_ids
+    text = templates.render(r.decision, LessonData.load(lesson, reader), sess.state)
+    assert text.strip()
+
+
+def test_in_reflect_a_result_comes_with_the_reflection_prompt_or_the_next_brief(start, lesson):
+    sess, _ = start()
+    hyp = _to_survival(sess)
+    sess.step("Not misalignment. I commit to a bearing problem.",
+              out("reframe", ch("drop_hypothesis", "Not misalignment.", target=hyp), commit("A bearing problem."),
+                  accounts="yes", match="alternative", survival="reframe"))
+    r = sess.step("Can I hear it running?", out("request_check", request("listen")))
+    assert (r.rule, r.moves) == ("P10", ["check_result", "reflect_prompt"]) and _shown(sess, lesson, "s1-listen")
+    r = sess.step("I should have checked alignment first. And the flow?",
+                  out("reflect", ch("reflection", "Check the alignment first."), request("flow"),
+                      reflection="names_strategy"))
+    assert (r.rule, r.moves) == ("P09", ["check_result", "brief"]) and _shown(sess, lesson, "s1-flow")
+    assert sess.state.stage_id == "s2" and sess.state.phase == Phase.frame
 
 
 def test_the_reveal_can_follow_survival_from_any_level(start):

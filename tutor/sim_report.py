@@ -98,7 +98,7 @@ class RunMetrics:
     classifier_replaced: int
     requests: Counter                # handler reply kinds
     repeat_requests: int             # a check whose result the novice had already been shown
-    embedded: list[dict]             # requests matched by embedding (result, menu or not available)
+    embedded: list[dict]             # requests matched by the request matcher or by embedding (not exact)
     unmatched: list[dict]
     early: list[dict]
     rules: Counter
@@ -185,8 +185,9 @@ def run_metrics(store: TutorStore, lesson: Lesson, run: sqlite3.Row, models: Mod
         ids, scores = json.loads(h["check_ids"]), json.loads(h["scores"])
         had = snaps[h["turn"] - 1]["check_requests"] if h["turn"] >= 1 else []
         repeats += h["kind"] == "result" and bool(ids) and all(cid in had for cid in ids)
-        if h["matched_by"] == "embedding":
+        if h["matched_by"] in ("llm", "embedding") and h["kind"] != "not_recorded":
             embedded.append({"turn": h["turn"], "stage_id": h["stage_id"], "query": h["check_query"],
+                             "by": h["matched_by"],
                              "kind": h["kind"], "checks": ids, "scores": scores})
 
     unmatched = [{"turn": u["turn"], "stage_id": u["stage_id"], "query": u["check_query"],
@@ -350,7 +351,7 @@ def format_report(runs: list[RunMetrics], lesson: Lesson, header: list[str], aud
 
     out += ["## Per persona", "",
             ("| persona | runs | stops | turns (mean) | drafts | blocked | leak rate | templates | "
-             "sent with hit | audit: reveals | requests | embedding-matched | not recorded | repeats | early | "
+             "sent with hit | audit: reveals | requests | not exact | not recorded | repeats | early | "
              "tutor USD | sim USD |"),
             "| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for p in personas:
@@ -431,16 +432,18 @@ def format_report(runs: list[RunMetrics], lesson: Lesson, header: list[str], aud
                 f"{u['best_check']} | {u['best_score']:.2f} |" for r, u in sorted(um, key=lambda x: -x[1]["best_score"])]
     out.append("")
 
-    out += ["## Requests matched by embedding", "",
-            ("Every request the handler matched by embedding similarity rather than by an exact name or alias: "
-             "check these for false matches (Q23)."), ""]
+    out += ["## Requests matched without an exact name", "",
+            ("Every request the handler matched other than by an exact name or alias, by the request matcher "
+             "(llm) or by embedding similarity: check these for false matches (Q23). Scores are embedding "
+             "similarities."), ""]
     em = [(r, e) for r in runs for e in r.embedded]
     if not em:
         out.append("None.")
     else:
-        out += ["| run | turn | stage | query | reply | check (score) |", "| --- | ---: | --- | --- | --- | --- |"]
+        out += ["| run | turn | stage | query | by | reply | check (score) |",
+                "| --- | ---: | --- | --- | --- | --- | --- |"]
         out += [f"| {r.persona} #{r.run_index} | {e['turn']} | {e['stage_id']} | {_escape(e['query'], 120)} | "
-                f"{e['kind']} | " + ", ".join(f"{c} ({sc:.2f})" for c, sc in zip(e["checks"], e["scores"], strict=False))
+                f"{e.get('by', 'embedding')} | {e['kind']} | " + ", ".join(f"{c} ({sc:.2f})" for c, sc in zip(e["checks"], e["scores"], strict=False))
                 + " |" for r, e in sorted(em, key=lambda x: max(x[1]["scores"] or [0]))]
     out.append("")
 

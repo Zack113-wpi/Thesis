@@ -256,7 +256,7 @@ def test_the_report_has_every_spec_metric(tmp_path, capture_db, lesson):
     m.audit = {"judged": 15, "reused": 0, "nothing_held": 3, "templates": 0, "failed": 0, "reveals": []}
     text = format_report([m], lesson, ["# T5 test"], audit_cost=0.001)
     for heading in ["## Totals", "## Per persona", "## Turning points and hint levels per stage", "## Runs",
-                    "## Blocked drafts", "## Unmatched requests", "## Requests matched by embedding",
+                    "## Blocked drafts", "## Unmatched requests", "## Requests matched without an exact name",
                     "## Early requests", "## Cost by agent",
                     "## Audit"]:
         assert heading in text

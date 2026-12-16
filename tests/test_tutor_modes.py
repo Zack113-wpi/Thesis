@@ -187,6 +187,21 @@ def test_assessment_turn_limit_lets_the_trigger_through(start):
     assert r.rule == "P07"  # survival is not limited
 
 
+def test_assessment_stage_end_keeps_a_result_asked_for_on_the_same_turn(start, lesson, data):
+    """Q26 (b): passing survival with a check request ends the stage and still gives the result."""
+    sess, _ = start(Mode.assessment)
+    steps_of(sess, assessment_script()[1:3])
+    assert sess.state.phase == Phase.survival
+    r = sess.step("Not misalignment. I commit to a bearing problem. And the spectrum?",
+                  out("reframe", ch("new_hypothesis", "A bearing problem."), commit("A bearing problem."),
+                      request("spectrum"), accounts="yes", match="alternative", survival="reframe"))
+    assert (r.rule, r.moves) == ("P07", ["check_result", "brief"]) and sess.state.stage_id == "s2"
+    result = next(c.result_text for c in lesson.stages[0].requestable_checks if c.check_id == "s1-spectrum")
+    assert any(rec.content == result for rec in sess.store.records(sess.session_id)
+               if rec.record_type == "check_result")
+    assert templates.render(r.decision, data, sess.state).strip()
+
+
 def test_assessment_holds_an_early_check_until_the_commit(start):
     sess, _ = start(Mode.assessment)
     r = sess.step("Show me the bearing temperature.", out("request_check", request("bearing temperature")))
