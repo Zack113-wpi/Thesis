@@ -29,6 +29,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Iterator
+from itertools import pairwise
 from pathlib import Path
 from typing import Annotated
 
@@ -377,4 +378,4 @@ def _stage_order(lesson: Lesson, records: dict[str, RecordView]) -> list[Problem
     return [Problem(code="stage_order", where=f"stage {b_id}",
                     message=f"its turning point {b.record_id} comes before {a.record_id} (stage {a_id}) "
                             "in the case timeline")
-            for (a_id, a), (b_id, b) in zip(tps, tps[1:]) if b.sequence <= a.sequence]
+            for (a_id, a), (b_id, b) in pairwise(tps) if b.sequence <= a.sequence]

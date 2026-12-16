@@ -69,6 +69,7 @@ class PolicyInput:
     handler: RequestHandler
     cfg: TutorConfig
     model_steps: tuple[ModelStep, ...] = ()  # modeling mode's walkthrough plan
+    stage_start_turn: int = 0  # the turn the current stage began (its brief)
 
 
 def _reply_param(req: Request) -> dict:
@@ -97,7 +98,7 @@ def _inputs(p: PolicyInput) -> dict:
         "reflection_given": f.reflection_given,
         "requests": [_reply_param(r) for r in f.requests], "held": [r.record_id for r in p.held],
         "open_items": len(p.open_items), "probes_before_hint": s.support.probes_before_hint,
-        "turns_before_ladder": p.cfg.turns_before_ladder,
+        "turns_before_ladder": p.cfg.turns_before_ladder, "turns_in_stage": f.turn - p.stage_start_turn,
     }
 
 
@@ -260,13 +261,19 @@ def _ack(expecting: str, declined: bool, held: list[dict] | None = None) -> Move
 
 def _assess(p: PolicyInput) -> Decision:
     """Coaching off (spec): the coach table picks the row; only the rows in ASSESS_KEEPS act as in
-    coach mode. A check before the commit is still held (P04, Q11) and a commit still moves the frame
+    coach mode. One row of its own comes first (A01, Q25): after `assessment_turns_per_stage` novice
+    turns in a stage without the trigger check, the stage ends and is scored. A check before the commit is still held (P04, Q11) and a commit still moves the frame
     phase on (P12), but the novice gets an `ack`, never a hint, probe or deflection. Passing survival
     (P07) moves straight to the next stage; after the last one comes one combined reveal and the close."""
     d = _decide(p)
+    s, f = p.state, p.facts
+    # A01 (Q25) -- the stage's turn limit, before the trigger check: the stage ends and is scored.
+    if (s.phase in (Phase.frame, Phase.investigate) and not f.session_start
+            and f.turn - p.stage_start_turn >= p.cfg.assessment_turns_per_stage
+            and d.rule not in (Rule.P00, Rule.P01, Rule.P03)):
+        return _assess_stage_end(p, Rule.A01)
     if d.rule in ASSESS_KEEPS:
         return d
-    s, f = p.state, p.facts
     declined = f.move_type in _DECLINED
     if d.rule == Rule.P04:
         return Decision(Rule.P04, [_ack("commitment", declined, d.moves[0].params["held_requests"])], hold=d.hold)
@@ -279,19 +286,26 @@ def _assess(p: PolicyInput) -> Decision:
     return Decision(d.rule, [_ack("checks" if s.committed else "commitment", declined)])
 
 
-def _assess_stage_end(p: PolicyInput) -> Decision:
+def _assess_stage_end(p: PolicyInput, rule: Rule = Rule.P07) -> Decision:
+    """The stage ends and its turning point is scored: survival passed (P07), or the turn limit (A01,
+    which first tells the novice the time for this part is up). Then the next stage's brief, or after
+    the last stage one combined reveal and the close."""
     s, stages = p.state, p.lesson.stages
+    time_up = [MoveStep(Move.ack, {"expecting": "none", "declined": False, "held_requests": [], "time_up": True})
+               ] if rule == Rule.A01 else []
     if s.stage_index + 1 < len(stages):
         nxt = stages[s.stage_index + 1]
         items = [i.item_id for i in nxt.released_at_start]
-        return Decision(Rule.P07, [MoveStep(Move.brief, {"stage_id": nxt.stage_id, "item_ids": items,
-                                                         "new_checks": [c.name for c in nxt.requestable_checks]})],
+        return Decision(rule, [*time_up, MoveStep(Move.brief, {
+                            "stage_id": nxt.stage_id, "item_ids": items,
+                            "new_checks": [c.name for c in nxt.requestable_checks]})],
                         release_ids=items, score_stage=True, next_stage=True, new_phase=Phase.frame)
     moves = [MoveStep(Move.reveal, {"stage_id": st.stage_id, "record_ids": list(st.held_back_record_ids),
                                     "part": k + 1, "parts": len(stages)})
              for k, st in enumerate(stages)]
     close, ids = _close(p)
-    return Decision(Rule.P07, [*moves, close], score_stage=True, reveal_stage_ids=[st.stage_id for st in stages],
+    return Decision(rule, [*time_up, *moves, close], score_stage=True,
+                    reveal_stage_ids=[st.stage_id for st in stages],
                     release_ids=[r for st in stages for r in st.held_back_record_ids] + ids, new_phase=Phase.close)
 
 

@@ -45,7 +45,7 @@ APPEND_ONLY = (
     "sessions", "turns", "classifier_outputs", "novice_records", "novice_relations",
     "novice_status_events", "learner_state_log", "merge_log", "policy_decisions", "ledger_items",
     "ledger_events", "handler_replies", "unmatched_requests", "early_requests", "tp_outcomes",
-    "gate_contexts", "summaries", "leak_checks", "embedding_cache",
+    "gate_contexts", "summaries", "leak_checks", "embedding_cache", "sim_runs",
 )
 
 SCHEMA = f"""
@@ -314,6 +314,26 @@ CREATE TABLE IF NOT EXISTS embedding_cache (
     created_time TEXT NOT NULL,
     PRIMARY KEY (model, text_sha)
 );
+
+-- Simulated-novice runs (T5): one row per simulated session, written when the run stops.
+--   stop_reason: ended (the session ended) | max_turns (cut off, session left open)
+--                | sim_failed (the simulated novice failed twice) | classifier_failed (twice on one message)
+-- first_call_id / last_call_id bound the run's llm_calls rows (the runs of one database are sequential).
+CREATE TABLE IF NOT EXISTS sim_runs (
+    run_id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id          TEXT NOT NULL REFERENCES sessions(session_id),
+    persona             TEXT NOT NULL,
+    run_index           INTEGER NOT NULL,
+    mode                TEXT NOT NULL,
+    max_turns           INTEGER NOT NULL,
+    stop_reason         TEXT NOT NULL CHECK (stop_reason IN ('ended', 'max_turns', 'sim_failed',
+                                                             'classifier_failed')),
+    novice_turns        INTEGER NOT NULL,
+    classifier_failures INTEGER NOT NULL,
+    first_call_id       INTEGER NOT NULL,
+    last_call_id        INTEGER NOT NULL,
+    created_time        TEXT NOT NULL
+);
 """ + "".join(append_only_triggers(t) for t in APPEND_ONLY) + calllog.SCHEMA
 
 
@@ -370,6 +390,24 @@ class TutorStore:
     def add_classifier_output(self, session_id: str, turn: int, output_json: str, source: str) -> None:
         self.conn.execute("INSERT INTO classifier_outputs VALUES (?, ?, ?, ?, ?)",
                           (session_id, turn, output_json, source, now_iso()))
+
+    def add_sim_run(self, *, session_id: str, persona: str, run_index: int, mode: str, max_turns: int,
+                    stop_reason: str, novice_turns: int, classifier_failures: int, first_call_id: int,
+                    last_call_id: int) -> int:
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO sim_runs (session_id, persona, run_index, mode, max_turns, stop_reason, novice_turns, "
+                "classifier_failures, first_call_id, last_call_id, created_time) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (session_id, persona, run_index, mode, max_turns, stop_reason, novice_turns, classifier_failures,
+                 first_call_id, last_call_id, now_iso()))
+        return int(cur.lastrowid)
+
+    def sim_runs(self) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM sim_runs ORDER BY run_id").fetchall()
+
+    def last_call_id(self) -> int:
+        return self.conn.execute("SELECT COALESCE(MAX(call_id), 0) FROM llm_calls").fetchone()[0]
 
     def classifier_outputs(self, session_id: str) -> list[sqlite3.Row]:
         return self.conn.execute(

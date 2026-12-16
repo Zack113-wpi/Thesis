@@ -118,6 +118,8 @@ def _step(data: LessonData, step: MoveStep, state: LearnerState, last: bool) -> 
         lines += [f"- {_shown_text(data, i)}" for i in p["ids"]]
         lines.append("Send any message to go on, or ask a question.")
         return _question_line(p) + "\n".join(lines)
+    if m == Move.ack and p.get("time_up"):
+        return "That's the time for this part of the case; let's move on."
     if m == Move.ack:
         text = "I can't help with that during the assessment." if p["declined"] else "Noted."
         if p["held_requests"]:

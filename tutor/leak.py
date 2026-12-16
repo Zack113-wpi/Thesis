@@ -5,11 +5,14 @@ In modeling mode the walkthrough shows held-back records step by step (Q14); a r
 stops being a target.
 
 - The text is split into sentences. Each sentence is compared with
-  - the lesson's key terms (whole words or phrases, ignoring case), and
+  - the lesson's key terms (as `lesson.key_terms_in`: whole words or phrases, ignoring case, hyphens
+    and spaces alike, plural "s" or "es" allowed), and
   - by embedding similarity, the held-back records of every stage not yet revealed, each whole and
     sentence by sentence. A turning point also contributes its frame before, frame after and
     behaviour change.
-- A match is a hit at `leak_threshold` or above.
+- A match is a hit at `leak_threshold` or above. Once every held-back record is revealed (after the
+  last reveal, or the last walkthrough step), nothing is checked: there is nothing left to leak, and
+  key terms no longer count either.
 - A hit doesn't count (it is "exempt") if it is already in what the novice said or was shown: a key
   term that appears in an allowed text, or a sentence at least `leak_threshold` similar to an allowed
   sentence. Allowed texts are the session's messages (novice and tutor), the released items and
@@ -51,7 +54,10 @@ def sentences(text: str) -> list[str]:
 
 
 def _term_pattern(term: str) -> re.Pattern:
-    return re.compile(rf"(?<!\w){re.escape(term)}(?!\w)", re.IGNORECASE)
+    """As `lesson.key_terms_in`: whole words, ignoring case, hyphens and spaces alike ("minimum flow"
+    also matches "Minimum-flow"), with an optional plural "s" or "es"."""
+    words = [re.escape(w) for w in re.split(r"[\s-]+", term.strip()) if w]
+    return re.compile(r"(?<!\w)" + r"[\s-]+".join(words) + r"(?:e?s)?(?!\w)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -140,6 +146,9 @@ class LeakChecker:
         revealed = set(revealed_stages)
         shown = set(released)
         reports = [LeakReport(t) for t in texts]
+        active = [i for i, t in enumerate(self.targets) if t.stage_id not in revealed and t.record_id not in shown]
+        if not active:  # everything is revealed: nothing left to leak, key terms included (T5)
+            return reports
         allowed_joined = "\n".join(allowed)
         for report in reports:
             for s in sentences(report.text):
@@ -151,8 +160,7 @@ class LeakChecker:
                             report.exempt.append(_exempt(hit, _line_around(allowed_joined, m.start())))
                         else:
                             report.hits.append(hit)
-        active = [i for i, t in enumerate(self.targets) if t.stage_id not in revealed and t.record_id not in shown]
-        if self.embedder is None or not active:
+        if self.embedder is None:
             return reports
 
         draft_sents = [sentences(r.text) for r in reports]

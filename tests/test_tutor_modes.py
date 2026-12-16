@@ -135,15 +135,56 @@ def test_assessment_help_and_unproductive_turns_get_ack_only(start):
         ("Just tell me.", out("ask_answer")),
         ("Hmm.", out("elaborate")),
         ("Not sure.", out("elaborate")),
-    ] + [("Hmm.", out("elaborate"))] * 6
+    ] + [("Hmm.", out("elaborate"))] * 5
     results = steps_of(sess, script)
     # an ack resets nothing, so after the two requests for help every unproductive turn matches P14
-    assert [r.rule for r in results] == ["P11", "P12", "P13", "P13"] + ["P14"] * 8
+    assert [r.rule for r in results] == ["P11", "P12", "P13", "P13"] + ["P14"] * 7
     assert all(r.moves == ["ack"] for r in results[1:])
     assert results[2].decision.moves[0].params == {"expecting": "checks", "declined": True, "held_requests": []}
     assert results[4].decision.moves[0].params["declined"] is False
     assert sess.state.hint_level["s1"] == 0 and sess.state.phase == Phase.investigate
     assert not sess.state.trigger_seen  # a stuck novice is never given the trigger
+
+
+def test_assessment_turn_limit_ends_a_stuck_stage_as_missed(start, cfg):
+    """Q25 (A01): after assessment_turns_per_stage novice turns in a stage without the trigger check,
+    the stage ends and is scored; after the last stage, the combined reveal and the close."""
+    assert cfg.assessment_turns_per_stage == 12
+    sess, _ = start(Mode.assessment)
+    stuck = [("The coupling is misaligned. I commit.", out("frame", ch("new_hypothesis", "Misalignment."), commit()))]
+    stuck += [("Show me the bearing temperature.", out("request_check", request("bearing temperature")))]
+    stuck += [("Hmm.", out("elaborate"))] * 10
+    results = steps_of(sess, stuck)
+    rules = [r.rule for r in results]
+    assert rules[:2] == ["P12", "P05"] and rules[-1] == "A01"
+    assert set(rules[2:-1]) <= {"P14", "P15", "P17"} and all(r.moves == ["ack"] for r in results[2:-1])
+    end = results[-1]
+    assert end.moves == ["ack", "brief"] and end.decision.moves[0].params["time_up"] is True
+    assert end.decision.inputs["turns_in_stage"] == 12
+    assert sess.state.stage_id == "s2" and sess.state.phase == Phase.frame
+    row = sess.store.tp_outcomes(sess.session_id)[0]
+    assert (row["stage_id"], row["outcome"], row["reveal_turn"]) == ("s1", "missed", 12)
+    assert templates.render(end.decision, sess.data, sess.state).startswith("That's the time for this part")
+    assert "the time for this part of the case is up" in end.context.text
+
+    # stage 2 counts from its own start (turn 12): turn 24 ends it, with the combined reveal
+    results = steps_of(sess, [("Hmm.", out("elaborate"))] * 12)
+    assert [r.rule for r in results] == ["P11"] * 11 + ["A01"]
+    assert results[-1].moves == ["ack", "reveal", "reveal", "close"]
+    assert sess.state.revealed_stages == ["s1", "s2"] and sess.state.phase == Phase.close
+    assert [r["outcome"] for r in sess.store.tp_outcomes(sess.session_id)] == ["missed", "missed"]
+
+
+def test_assessment_turn_limit_lets_the_trigger_through(start):
+    """At the limit, a request for the trigger check still gets its result and the survival question."""
+    sess, _ = start(Mode.assessment)
+    script = [("Misalignment. I commit.", out("frame", ch("new_hypothesis", "Misalignment."), commit()))]
+    script += [("Hmm.", out("elaborate"))] * 10
+    script += [("Show me the alignment check.", out("request_check", request("alignment")))]
+    results = steps_of(sess, script)
+    assert results[-1].rule == "P03" and sess.state.phase == Phase.survival
+    r = sess.step("I keep it, I commit.", out("preserve", commit(), survival="preserve"))
+    assert r.rule == "P07"  # survival is not limited
 
 
 def test_assessment_holds_an_early_check_until_the_commit(start):

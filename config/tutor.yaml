@@ -44,3 +44,13 @@ summary_max_words: 250
 leak_threshold: 0.70
 # Optional second opinion from a cheap LLM (tutor.leak_judge in models.yaml), after the code check passes.
 leak_llm_judge: false
+
+# Assessment mode (Q25, 2026-12-16). No hints, so a novice who never asks for the trigger check
+# would stay in a stage for ever: after this many novice turns in a stage, while the trigger check
+# has not been seen, the stage ends and is scored (missed, unless the novice already reframed).
+assessment_turns_per_stage: 12
+
+# Simulated novices (T5): the most novice turns in one simulated session (the session is cut off
+# there, left open), and how many sessions each persona runs.
+sim_max_turns: 40
+sim_runs_per_persona: 5

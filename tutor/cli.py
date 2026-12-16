@@ -4,16 +4,22 @@
     tutor run --lesson <id> --learner <id> [--mode coach|model|assessment] [--allow-unreviewed]
     tutor state --session <id>
     tutor trace --session <id> [--turn N] [--context]
+    tutor sim --lesson <id> [--persona <name>|all] [--runs N] [--mode ...] [--max-turns N] [--quiet]
+    tutor sim-report --lesson <id> --tutor-db <db> [--tutor-db <db> ...] [--audit] [--out <file.md>]
 
 `run` is interactive: the novice types a message per line (stdin), the tutor answers. `/quit` stops,
 leaving the session where it is. A lesson that has not been reviewed is refused unless
 `--allow-unreviewed` is given, and a lesson that fails its structural checks is always refused.
+`sim` (T5) runs simulated novices (prompts/tutor/sim_personas.md) through a lesson, one sim_runs row
+per run; `sim-report` turns the runs in one or more tutor databases into a markdown report, and with
+`--audit` asks the leak judge about every LLM reply sent while something was held back.
 More commands arrive with their milestones (T6: compile, lesson approve; T7: next).
 """
 
 from __future__ import annotations
 
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
@@ -21,11 +27,15 @@ import typer
 from capture.retrieval import CaptureReader
 from core.config import resolve_path
 from core.costs import cost_report, format_cost_report
+from core.model_config import load_models_config
 from tutor.classifier import ClassifierFailed
 from tutor.config import load_tutor_config
-from tutor.lesson import check_lesson, load_lesson
+from tutor.gate import LessonData
+from tutor.lesson import Lesson, check_lesson, load_lesson
 from tutor.runtime import TutorApp, build_tutor
 from tutor.schema import Mode
+from tutor.sim import load_personas, run_sim
+from tutor.sim_report import audit_cost, audit_run, collect, format_report
 from tutor.store import TutorStore
 from tutor.views import state_view, trace_view
 
@@ -40,6 +50,8 @@ TUTOR_DB = typer.Option(None, "--tutor-db", dir_okay=False,
                         help="Tutor database (default: tutor_db in config/tutor.yaml).")
 SESSION = typer.Option(..., "--session", help="Session ID (S...).")
 MODE = typer.Option(Mode.coach, "--mode", help="coach, model (walkthrough) or assessment.")
+SIM_DBS = typer.Option(..., "--tutor-db", dir_okay=False, help="A tutor database with sim runs; repeat for several.")
+REPORT_OUT = typer.Option(None, "--out", dir_okay=False, help="Write the markdown here instead of printing it.")
 
 
 def _lesson_path(lesson: str) -> Path:
@@ -108,6 +120,20 @@ def run(
     capture_db: Path = CAPTURE_DB,
 ) -> None:
     """Run a tutoring session interactively: one novice message per line, /quit to stop."""
+    script = _runnable_lesson(lesson, allow_unreviewed)
+    if not learner.strip():
+        _fail("The learner ID is empty.")
+
+    tutor = _build(tutor_db, capture_db)
+    try:
+        _check_structure(script, tutor)
+        _run(tutor, script, learner.strip(), mode)
+    finally:
+        tutor.store.conn.close()
+        tutor.reader.close()
+
+
+def _runnable_lesson(lesson: str, allow_unreviewed: bool) -> Lesson:
     path = _lesson_path(lesson)
     if not path.exists():
         _fail(f"No lesson file {path}.")
@@ -115,20 +141,15 @@ def run(
     if not script.reviewed and not allow_unreviewed:
         _fail(f"Lesson {script.lesson_id} v{script.version} has not been reviewed. Review and approve it first "
               f"(tutor lesson approve, T6), or pass --allow-unreviewed to run it for testing.")
-    if not learner.strip():
-        _fail("The learner ID is empty.")
+    return script
 
-    tutor = _build(tutor_db, capture_db)
-    try:
-        problems = check_lesson(script, tutor.reader)
-        if problems:
-            for problem in problems:
-                typer.echo(str(problem), err=True)
-            _fail(f"Lesson {script.lesson_id} fails {len(problems)} structural check(s); fix it before running it.")
-        _run(tutor, script, learner.strip(), mode)
-    finally:
-        tutor.store.conn.close()
-        tutor.reader.close()
+
+def _check_structure(script: Lesson, tutor: TutorApp) -> None:
+    problems = check_lesson(script, tutor.reader)
+    if problems:
+        for problem in problems:
+            typer.echo(str(problem), err=True)
+        _fail(f"Lesson {script.lesson_id} fails {len(problems)} structural check(s); fix it before running it.")
 
 
 def _run(tutor: TutorApp, script, learner: str, mode: Mode) -> None:
@@ -191,6 +212,100 @@ def trace(
     store = _open_store(tutor_db)
     _session_or_fail(store, session)
     typer.echo(trace_view(store, session, turn=turn, show_context=context))
+
+
+@app.command()
+def sim(
+    lesson: str = typer.Option(..., "--lesson", help="A lesson_id in the lessons directory, or a lesson file."),
+    persona: str = typer.Option("all", "--persona", help="A persona from prompts/tutor/sim_personas.md, or all."),
+    runs: int = typer.Option(None, "--runs", min=1, help="Runs per persona (default: sim_runs_per_persona)."),
+    mode: Mode = MODE,
+    max_turns: int = typer.Option(None, "--max-turns", min=1,
+                                  help="Most novice turns per run (default: sim_max_turns)."),
+    allow_unreviewed: bool = typer.Option(False, "--allow-unreviewed",
+                                          help="Run a lesson that has not been reviewed (testing only)."),
+    quiet: bool = typer.Option(False, "--quiet", help="One line per run instead of the conversation."),
+    tutor_db: Path = TUTOR_DB,
+    capture_db: Path = CAPTURE_DB,
+) -> None:
+    """Run simulated novices through a lesson (T5): the LLM plays the novice, the tutor runs as usual."""
+    personas = load_personas()
+    names = list(personas) if persona == "all" else [persona]
+    unknown = [n for n in names if n not in personas]
+    if unknown:
+        _fail(f"Unknown persona {unknown[0]!r}; known: {', '.join(personas)}, or all.")
+    script = _runnable_lesson(lesson, allow_unreviewed)
+
+    tutor = _build(tutor_db, capture_db)
+    try:
+        _check_structure(script, tutor)
+        first_call = tutor.store.last_call_id()
+        n = runs or tutor.config.sim_runs_per_persona
+        for name in names:
+            start = 1 + max((r["run_index"] for r in tutor.store.sim_runs() if r["persona"] == name), default=0)
+            for index in range(start, start + n):
+                typer.echo(f"== {name} #{index}")
+                say = None if quiet else (lambda role, text: typer.echo(f"{'tutor' if role == 'tutor' else 'novice'}> "
+                                                                        f"{text}\n"))
+                result = run_sim(tutor, script, name, index, mode, max_turns, personas, say)
+                failures = f", {result.classifier_failures} classifier failure(s)" if result.classifier_failures else ""
+                typer.echo(f"-> {result.session_id}: {result.stop_reason} after {result.novice_turns} novice turns"
+                           f"{failures}")
+        typer.echo(format_cost_report(cost_report(tutor.store.conn, tutor.models, after_call_id=first_call)))
+        typer.echo("Report: tutor sim-report --lesson " + script.lesson_id + " --tutor-db <this database>")
+    finally:
+        tutor.store.conn.close()
+        tutor.reader.close()
+
+
+@app.command("sim-report")
+def sim_report(
+    lesson: str = typer.Option(..., "--lesson", help="A lesson_id in the lessons directory, or a lesson file."),
+    tutor_dbs: list[Path] = SIM_DBS,
+    audit: bool = typer.Option(False, "--audit", help="Ask the leak judge about each sent LLM reply (LLM calls)."),
+    out: Path = REPORT_OUT,
+    capture_db: Path = CAPTURE_DB,
+) -> None:
+    """Report on the simulated runs: leak rate, hint levels, TP outcomes, unmatched requests, cost."""
+    script = load_lesson(_lesson_path(lesson))
+    for db in tutor_dbs:
+        if not db.exists():
+            _fail(f"No tutor database at {db}.")
+    models = load_models_config()
+    cfg = load_tutor_config()
+    found = collect(tutor_dbs, script, models)
+    if not found:
+        _fail(f"No sim runs of lesson {script.lesson_id} in {', '.join(str(d) for d in tutor_dbs)}.")
+    audit_usd = None
+    if audit:
+        audit_usd = 0.0
+        for db in tutor_dbs:
+            tutor = _build(db, capture_db)
+            try:
+                data = LessonData.load(script, tutor.reader)
+                for _, label, m in found:
+                    if label == db.stem:
+                        m.audit = audit_run(tutor.store, data, m.session_id, tutor.llm)
+                audit_usd += audit_cost(tutor.store.conn, models)
+            finally:
+                tutor.store.conn.close()
+                tutor.reader.close()
+    tiers = {a: models.resolve(a).model for a in ("tutor.frame_classifier", "tutor.responder", "tutor.sim_novice")}
+    header = [f"# T5 simulated novices: {script.lesson_id} v{script.version}", "",
+              f"Generated {datetime.now(UTC).date().isoformat()} by `tutor sim-report` from "
+              + ", ".join(f"`{d.name}`" for d in tutor_dbs) + ".",
+              f"Config: request_match_threshold {cfg.request_match_threshold}, leak_threshold {cfg.leak_threshold}, "
+              f"leak_llm_judge {str(cfg.leak_llm_judge).lower()}, probes_before_hint {cfg.probes_before_hint}, "
+              f"turns_before_ladder {cfg.turns_before_ladder}. Models: "
+              + ", ".join(f"{a} {m}" for a, m in tiers.items()) + "."]
+    text = format_report([m for _, _, m in found], script, header, audit_usd)
+    for store in {id(s): s for s, _, _ in found}.values():
+        store.conn.close()
+    if out:
+        out.write_text(text + "\n", encoding="utf-8")
+        typer.echo(f"Wrote {out} ({len(found)} runs).")
+    else:
+        typer.echo(text)
 
 
 if __name__ == "__main__":

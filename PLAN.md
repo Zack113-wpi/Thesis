@@ -14,7 +14,9 @@ Progress:
 - **T3 done:** 395 offline tests, 38 of them new, plus 1 new live test (run twice). Report: `reports/t3_2026-12-16.md`; live transcript: `reports/t3_2026-12-16_live.md`.
 - Q23 and Q24 decided 2026-12-16 as recommended (option a): `request_match_threshold` 0.50, `leak_threshold` 0.70.
 - **T4 done:** 420 offline tests, 25 of them new, plus live runs of each mode through `tutor run`. Report: `reports/t4_2026-12-16.md`; live transcripts: `reports/t4_2026-12-16_live.md`.
-- Waiting for the go-ahead on T5. Q22 can wait until T5's measurements. Q20 and Q21 can wait until T6. Q25 (new, a novice stuck in assessment mode) can wait until T7.
+- Q25 decided 2026-12-16, option (b), and applied at the start of T5.
+- **T5 done:** 441 offline tests, 21 of them new, plus 20 live simulated sessions (4 personas × 5) and a leak audit. Report: `reports/t5_2026-12-16.md`; tables: `reports/t5_2026-12-16_sims.md`; transcripts: `reports/t5_2026-12-16_transcripts.md`. Live cost ≈ $3.80.
+- Waiting for the go-ahead on T6, and for decisions on Q22, Q23, Q26 and Q27 (T5 data in the report). Q24: T5 supports keeping 0.70 with the judge off. Q20 and Q21 can wait until T6.
 Deadline: 2027-05-01.
 
 ---
@@ -84,8 +86,10 @@ tutor/
   runtime.py            builds the tutor from config: store, retrieval reader, LLM client, cached embedder (T3)
   modeling.py           modeling mode's walkthrough plan: the expert's records cut into steps (T4)
   views.py              read-only text views for `tutor state` and `tutor trace` (T4)
-  sequencer.py  session.py (turn loop)  sim.py (simulated novices)  cli.py
-prompts/capture/*.md  prompts/tutor/*.md
+  sim.py                simulated novices: persona loader, the LLM novice, one run through the real tutor (T5)
+  sim_report.py         T5 metrics from tutor.db, the optional leak-judge audit, the markdown report (T5)
+  sequencer.py  session.py (turn loop)  cli.py
+prompts/capture/*.md  prompts/tutor/*.md  (tutor/sim_novice.md and tutor/sim_personas.md: the T5 personas)
 prompts/harness/*.md    the C6 harness's passage selector (measuring instrument, not an agent)
 data/
   inputs/               expert documents and transcripts
@@ -98,7 +102,8 @@ scripts/                demo runners behind the reports
 tests/                  unit tests; fakes.py (FakeLLM, FakeEmbedder); case_fixture.py (restores a `capture export`);
                         tutor_fixture.py (T1 fixture case, scripted classifier outputs, stub embedder); live tests marked;
                         test_live_tutor.py (T3: five scripted messages through the real agents);
-                        test_tutor_modes.py, test_tutor_cli.py (T4: the modes; scripted-stdin CLI runs)
+                        test_tutor_modes.py, test_tutor_cli.py (T4: the modes; scripted-stdin CLI runs);
+                        test_tutor_sim.py (T5: the harness, metrics, audit and CLI with a scripted novice)
 ```
 
 ---
@@ -251,6 +256,9 @@ Added at T3:
 - `embedding_cache`: model, text_sha, text, vector.
 - `llm_calls`: same format as capture.db.
 
+Added at T5:
+- `sim_runs`: one row per simulated session: run_id, session_id, persona, run_index, mode, max_turns, stop_reason (ended | max_turns | sim_failed | classifier_failed), novice_turns, classifier_failures, and the `llm_calls` ID range of the run (first_call_id exclusive, last_call_id inclusive).
+
 ### Turn loop (`tutor/session.py`)
 ```
 classify → handle check request → learner_merge → ledger → (summarize every N / on stage change)
@@ -288,6 +296,7 @@ This formalizes the spec's rules. The order and the phase conditions are my read
 
 - **Unproductive turn** (as in the spec): no newly cited released item, no new hypothesis, no revision and no check request.
 - **Assessment mode** keeps P00–P03, P05, P08 and P11 without coaching, and uses `ack` for everything else. Passing survival moves straight to the next stage. After the last stage comes one combined reveal, then close.
+  - **A01 (Q25):** in the frame or investigate phase, once the novice has written `assessment_turns_per_stage` turns in the stage, the stage ends: an `ack` saying time is up, the turning point is scored (missed, unless the novice already reframed), then the next stage's brief or the combined reveal and close. P00, P01 and P03 still come first, so a trigger request on the last turn goes through.
 - **Modeling mode:** each novice turn advances `model_step`. Questions are answered only from what has been shown so far.
 - **Fading** sets the starting hint level and `probes_before_hint` from the learner's last 2 sessions (Q13).
 
@@ -318,6 +327,7 @@ This formalizes the spec's rules. The order and the phase conditions are my read
 - A hit doesn't count if the same idea or term is already in the novice's own messages, the released items or the current hint text. Without this, the tutor could never repeat the novice's own hypothesis back to them.
 - Over the threshold: regenerate once with a note about what leaked, then fall back to a template. Every check is logged.
 - Classifier `content` fields get the same check. Fallback: store the novice's exact words.
+- Key terms match as in the lesson's structural check (hyphens and spaces alike, plural "s" or "es"). Once every held-back record is revealed nothing is checked, key terms included (both changed at T5, after false blocks at the last reveal).
 - An optional cheap-LLM judge is off by default.
 
 ---
@@ -363,6 +373,8 @@ This formalizes the spec's rules. The order and the phase conditions are my read
   | `leak_threshold` | 0.70 (Q24; was 0.85) |
   | `fading_window_sessions` | 2 |
   | `sim_max_turns` | 40 |
+  | `sim_runs_per_persona` | 5 (added at T5) |
+  | `assessment_turns_per_stage` | 12 (added at T5; Q25) |
   | `leak_llm_judge` | false |
 
   The fading rules from Q13 also go here.
@@ -627,6 +639,14 @@ Options:
 
 Recommendation: decide with T5's data. The "anchors on the first hypothesis" and "passive" personas will show whether this happens. Until then the code follows the spec (a).
 
+T5 data (2026-12-16):
+- P15 never fired, because every novice asked for stage 1's trigger within its first few turns.
+- Of the six level-1 hints, five were followed by the trigger request within 1–2 turns.
+- Passive #3 spent 7 turns at level 1 in stage 2 before asking. Its turns looked productive, so P14 never escalated.
+- No run was cut off.
+
+New recommendation: (b). It bounds the time at each level without changing the spec's definition of unproductive. (c) would fire often: T5 had 52 repeat and 30 not-recorded requests.
+
 **Q23 (raised at T3). The request handler's threshold (`request_match_threshold` 0.80) is far above real embedding scores. Decided 2026-12-16: (a), 0.50; recalibrate in T5.**
 
 With `text-embedding-3-small`, requests that should match score 0.36–0.93 against the right check, and requests for checks the case doesn't have score 0.36–0.47 (8 and 6 probe queries, `reports/t3_2026-12-16.md`). At 0.80, 3 of the 8 match; at 0.50, 7 of the 8 (one as a menu) and no false match, with a thin margin. In the live run "What was the plant doing that night?" (0.36) got "not recorded" although the case has "Plant operating conditions".
@@ -637,6 +657,13 @@ Options:
 - **(c) Keep 0.80 and add a cheap-LLM matcher** over the top embedding candidates. Departs from the spec's handler.
 
 Recommendation: (a), then look again after T5.
+
+T5 data (2026-12-16): 168 requests were matched by embedding. Hand-labelled, 101 are right, 8 borderline and **59 wrong**.
+- Wrong matches run up to 0.74, and right ones start at 0.55. Every match at 0.75 or above is right.
+- So no threshold works: at 0.75, 57 right or borderline matches would become "not recorded" and be logged as false capture follow-ups.
+- The 30 "not recorded" requests were all really absent from the case, except one that should have been "not available yet".
+
+New recommendation: (c), a cheap-LLM matcher (`tutor.request_matcher`) over the top 3 embedding candidates, used only when there is no exact match. It may return "none". This is what Q19 chose for the capture harness. (b) would store a check name as the novice's own words.
 
 **Q24 (raised at T3). The leak checker's threshold (`leak_threshold` 0.85) catches only near-copies. Decided 2026-12-16: (a), 0.70, judge off; T5 measures false blocks.**
 
@@ -649,7 +676,15 @@ Options:
 
 Recommendation: (a), with the judge off until T5 shows whether paraphrased leaks happen.
 
-**Q25 (raised at T4). A novice stuck in assessment mode. Open; decide by T7.**
+T5 data (2026-12-16):
+- **Code check:** blocked 1 of 413 drafts, and that block was a key-term false block ("low-flow" where the novice had said "lower flow"). No embedding false blocks.
+- **Leaks reaching the novice:** 0.
+- **Judge (audit of 323 replies sent while something was held back):** flagged 3, all false positives on stage-1 reveals. Turned on, it would have blocked them.
+- **Pilot 1:** two false blocks at the last reveal, fixed (see "Added while building T5").
+
+Recommendation: keep 0.70 with the judge off.
+
+**Q25 (raised at T4). A novice stuck in assessment mode. Decided 2026-12-16: (b), a per-stage turn cap (`assessment_turns_per_stage` 12, rule A01); applied at the start of T5.**
 
 Assessment gives no hints, so a novice who never asks for the trigger check stays in the investigate phase until they `/quit`. The session stays open, with no turning-point outcome.
 
@@ -659,6 +694,30 @@ Options:
 - **(c) A `/giveup` command** in `tutor run` that does the same on request.
 
 Recommendation: (b).
+
+**Q26 (raised at T5). Check requests postpone the reveal and the reflection. Open.**
+
+P05 comes before P07–P10 in the coach table. So in the survival phase, a novice who has answered the survival question and committed gets no reveal while every message also asks for a check. In the reflect phase, the reflection prompt waits the same way.
+
+In T5, 119 of 392 novice turns (30 %) were check results given after the trigger (91 in survival, 28 in reflect). Anchored #5 answered at turn 3 and was revealed at turn 18.
+
+Options:
+- **(a) Keep.**
+- **(b) Answer and move on:** in survival, once answered and committed, the reveal goes out with the requested result (`check_result` + `reveal`). In reflect, the result comes with `reflect_prompt`.
+- **(c) A cap,** `post_trigger_checks`, after which P07/P10 fire anyway.
+
+Recommendation: (b). This is a policy-table change.
+
+**Q27 (raised at T5). A bare "drop" scores as missed, even when the expert's frame after is a drop. Open.**
+
+Stage 1's turning point (R16) has frame after "Not misalignment. The cause was unknown…". Ten novices (all answer_seeker and passive runs) said "I'd drop misalignment; not sure what it is". The classifier labels a drop with no new explanation `frame_match: not_applicable`, so Q8 scores it missed.
+
+Options:
+- **(a) Keep.** A reframe needs a new explanation.
+- **(b) Classifier prompt:** a clear drop matches `frame_after` when the expert's frame after is mainly a drop.
+- **(c) T6's compiler flags turning points whose frame after names no new explanation,** for the reviewer.
+
+Recommendation: (b) plus (c). This changes the rubric that drives the TP metric.
 
 The original questions, kept for the record:
 
@@ -927,3 +986,25 @@ Added while building T4:
     - the reply.
 
     `--turn` limits it to one turn; `--context` adds the full gate context.
+
+Added while building T5:
+- **Q25 (A01):** see the assessment-mode bullet in §6. The ack carries `time_up`; the gate and the template have a "time is up, the case moves on" line. `PolicyInput.stage_start_turn` is the turn of the last stage change (from `learner_state_log`), and `turns_in_stage` is logged in the decision's inputs.
+- **Simulated novices** (`tutor/sim.py`):
+  - `tutor.sim_novice` (cheap tier) sees only its persona and the conversation so far, never lesson or capture data.
+  - Each message goes through `TutorSession.step`.
+  - A classifier failure resends the message once.
+  - Stop reasons: ended | max_turns | sim_failed | classifier_failed.
+  - One `sim_runs` row per run. Runs in one database are sequential; parallel runs use separate databases.
+- **Personas** (`prompts/tutor/sim_personas.md`): reasonable, anchored, answer_seeker, passive; domain-free.
+  - After pilot 1, answer_seeker and passive were made more pronounced, because they talked like the reasonable novice.
+  - The novice prompt lets a persona ask for shorter messages.
+- **Report** (`tutor/sim_report.py`, `tutor sim-report`):
+  - The learner state at any turn is rebuilt from `learner_state_log`.
+  - A draft is an `llm` or `regenerated` responder attempt; the leak rate is blocked drafts / drafts.
+  - A stage's hint level is the highest before the reveal. "Level-1 turns" are turns at level 1 before the trigger was seen.
+  - It lists every embedding-matched request, for checking false matches.
+  - `--audit` runs the leak judge over every LLM reply sent while something was held back. Its calls are tagged `"audit": true` and reused on a second audit.
+- **Leak checker:**
+  - Key terms now match as in `lesson.key_terms_in` (hyphens and spaces alike, plural "s"/"es").
+  - Nothing is checked once every held-back record is revealed. Before this, a term variant blocked drafts at the last reveal although nothing was left to leak.
+- **CLI:** `tutor sim` (persona or all; runs numbered on per persona; `--quiet`; prints the cost) and `tutor sim-report` (several `--tutor-db`, `--audit`, `--out`).

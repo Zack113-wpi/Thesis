@@ -210,6 +210,9 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
         lines += [f"- {_released_line(d, i)}" for i in p["ids"]]
         body = _with_question(p, records, "\n".join(lines))
         shown = [i for i in p["ids"] if i in d.records]
+    elif m == Move.ack and p.get("time_up"):
+        body = ("Tell the novice, in one sentence and without judging, that the time for this part of the case "
+                "is up and the case moves on.")
     elif m == Move.ack:
         body = ("Acknowledge the novice's message in a few words. This is an assessment: no coaching, so no "
                 "hints, no probing questions, no comments on their reasoning and no answers.")

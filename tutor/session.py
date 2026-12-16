@@ -172,7 +172,8 @@ class TutorSession:
         ledger = self.merge.ledger
         p = PolicyInput(state=state, facts=facts, open_items=ledger.open_items(),
                         held=held_requests(self.store, state), records=self.store.records(state.session_id),
-                        lesson=self.lesson, handler=self.handler, cfg=self.cfg, model_steps=tuple(self.steps))
+                        lesson=self.lesson, handler=self.handler, cfg=self.cfg, model_steps=tuple(self.steps),
+                        stage_start_turn=self._stage_start_turn())
         decision = decide(p)
         self.store.add_decision(state.session_id, facts.turn, state.stage_id, state.phase.value,
                                 decision.rule.value, [m.as_dict() for m in decision.moves], decision.inputs)
@@ -216,6 +217,13 @@ class TutorSession:
         return TurnResult(facts.turn, decision, facts, context, reply, classification, summary_version)
 
     # -- helpers -----------------------------------------------------------------
+
+    def _stage_start_turn(self) -> int:
+        """The turn the current stage began: the last stage change in the state log, or 0."""
+        row = self.store.conn.execute(
+            "SELECT MAX(turn) FROM learner_state_log WHERE session_id = ? AND field = 'stage_index' "
+            "AND cause <> 'start'", (self.session_id,)).fetchone()
+        return row[0] or 0
 
     def _match(self, query: str) -> HandlerReply:
         """The handler's reply. Modeling mode matches every stage's checks, and a check the walkthrough

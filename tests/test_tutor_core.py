@@ -265,7 +265,7 @@ def test_every_rule_fires_in_the_scripted_sessions(start, store, lesson, reader,
     seen = {"P01", "P12"} | {r for r, _ in run_main(sess)}
     other, _ = TutorSession.start(store, lesson, reader, cfg, "L2")
     seen |= {r for r, _ in run_hints(other)}
-    assert seen == {r.value for r in Rule}
+    assert seen == {r.value for r in Rule} - {Rule.A01.value}  # A01 is assessment mode's own row (Q25)
 
 
 def test_off_task_redirects_without_counting(start):

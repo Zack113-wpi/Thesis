@@ -26,6 +26,9 @@ class TutorConfig(BaseModel):
     summary_max_words: int = Field(ge=50)
     leak_threshold: float = Field(gt=0, le=1)
     leak_llm_judge: bool
+    assessment_turns_per_stage: int = Field(ge=1)
+    sim_max_turns: int = Field(ge=1)
+    sim_runs_per_persona: int = Field(ge=1)
 
 
 def load_tutor_config(path: str | Path = "tutor.yaml") -> TutorConfig:

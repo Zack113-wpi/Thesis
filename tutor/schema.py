@@ -231,7 +231,8 @@ class Move(StrEnum):
 
 
 class Rule(StrEnum):
-    """Coach-mode policy rules, PLAN.md §6. First match wins."""
+    """Policy rules, PLAN.md §6. First match wins. P00-P17 are the coach table, which assessment and
+    modeling modes also run (with their own actions); A01 is assessment mode's only row of its own (Q25)."""
 
     P00 = "P00"
     P01 = "P01"
@@ -251,6 +252,7 @@ class Rule(StrEnum):
     P15 = "P15"
     P16 = "P16"
     P17 = "P17"
+    A01 = "A01"  # assessment: the stage's turn limit reached before the trigger check (Q25)
 
 
 # Hint ladder levels (spec): 0 open probe, 1 point to a data region or an unrequested check,

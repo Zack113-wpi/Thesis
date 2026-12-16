@@ -163,6 +163,24 @@ def test_key_terms_match_whole_words_only(data):
     assert checker.check("Think about the bep.", [], []).blocked
 
 
+def test_key_terms_match_hyphens_spaces_and_plurals_alike(data):
+    # T5: "minimum flow" in a draft was not exempted by "minimum-flow" in what the novice was shown.
+    checker = LeakChecker(data, None, 0.85)
+    assert checker.check("Raise the Minimum-flow setpoint.", [], []).blocked
+    report = checker.check("Set a minimum flow.", [], ["The minimum-flow setpoint was raised."])
+    assert not report.blocked and [h.target for h in report.exempt] == ["minimum flow"]
+    assert checker.check("Two recirculations.", [], []).blocked
+
+
+def test_nothing_is_checked_once_every_stage_is_revealed(data):
+    # T5: after the last reveal a key term the shown text has only in another form blocked the draft.
+    checker = LeakChecker(data, HashingEmbedder(), 0.85)
+    r24 = data.records["R24"].content
+    text = f"The pump was recirculating, so they set a minimum flow. {r24}"
+    assert checker.check(text, ["s1"], []).blocked
+    assert not checker.check(text, ["s1", "s2"], []).blocked
+
+
 def test_a_sentence_close_to_a_held_back_record_is_a_hit(data):
     checker = LeakChecker(data, HashingEmbedder(), 0.85)
     r24 = data.records["R24"].content
