@@ -21,6 +21,11 @@ class TutorConfig(BaseModel):
     probes_before_hint: int = Field(ge=1)
     turns_before_ladder: int = Field(ge=1)
     raw_turns_in_memory: int = Field(ge=0)
+    validation_retries: int = Field(ge=0)
+    summarize_every_n_turns: int = Field(ge=1)
+    summary_max_words: int = Field(ge=50)
+    leak_threshold: float = Field(gt=0, le=1)
+    leak_llm_judge: bool
 
 
 def load_tutor_config(path: str | Path = "tutor.yaml") -> TutorConfig:

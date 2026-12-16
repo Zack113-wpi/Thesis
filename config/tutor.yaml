@@ -24,3 +24,19 @@ turns_before_ladder: 6
 
 # Memory view: how many raw novice/tutor turns the responder sees.
 raw_turns_in_memory: 3
+
+# LLM agents (T3).
+# How many times an LLM output that fails validation is retried (with the problems appended).
+validation_retries: 1
+# The session summarizer runs every N novice turns, and on a stage change.
+summarize_every_n_turns: 4
+# "150 to 250 words": a summary clearly longer than this (by 20 %) is rejected and retried.
+summary_max_words: 250
+
+# Leak checker. A draft sentence (or a classifier content field) whose embedding similarity with a
+# held-back record of a stage not yet revealed is at least leak_threshold is a hit, as is any key
+# term. A hit doesn't count if the sentence is that close to something the novice already said or
+# was shown, or the term is already there.
+leak_threshold: 0.85
+# Optional second opinion from a cheap LLM (tutor.leak_judge in models.yaml), after the code check passes.
+leak_llm_judge: false

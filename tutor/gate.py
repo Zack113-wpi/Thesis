@@ -114,7 +114,7 @@ def _reply(d: LessonData, reply: dict) -> str:
     return f'"{q}" → Not recorded in this case.'
 
 
-def _expert_sequence(d: LessonData, stage: Stage) -> tuple[list[str], list[str]]:
+def expert_sequence(d: LessonData, stage: Stage) -> tuple[list[str], list[str]]:
     """The lesson's checks the expert made in this stage's stretch of the timeline (after the previous
     turning point, up to this one), and, for the last stage, the checks after its turning point."""
     stages = d.lesson.stages
@@ -169,7 +169,7 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
     elif m == Move.reveal:
         stage = d.stage(p["stage_id"])
         recs = [d.records[r] for r in p["record_ids"]]
-        before, after = _expert_sequence(d, stage)
+        before, after = expert_sequence(d, stage)
         novice = [d.checks[c].name for c in state.stage_checks[stage.stage_id]]
         lines = ["Reveal what the expert did at this point, with source and confidence. Do not call it the "
                  "correct answer: say what the expert did and how well it is supported.",
@@ -201,6 +201,24 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
 
 
 # ---------------------------------------------------------------------------
+# what the novice has been shown (also the leak checker's allowed texts)
+# ---------------------------------------------------------------------------
+
+
+def released_texts(data: LessonData, state: LearnerState) -> list[str]:
+    """The released items, check results and revealed records so far, rendered as in the context."""
+    return [_released_line(data, rid) for rid in state.released_ids]
+
+
+def hint_text(data: LessonData, state: LearnerState) -> str | None:
+    """The current stage's hint text at the current level (1-3), if any."""
+    level = state.hint_level[state.stage_id]
+    if 1 <= level <= HINT_MAX_BEFORE_REVEAL:
+        return data.stage(state.stage_id).hint_ladder.text(level)
+    return None
+
+
+# ---------------------------------------------------------------------------
 # context
 # ---------------------------------------------------------------------------
 
@@ -225,9 +243,9 @@ def build_context(decision: Decision, state: LearnerState, data: LessonData, ope
               "Open items:", memory.open_items(open_items),
               "Last turns:", memory.raw_turns(turns, raw_turns_in_memory)]
 
-    level = state.hint_level[state.stage_id]
-    if 1 <= level <= HINT_MAX_BEFORE_REVEAL:
-        parts += ["## Current hint", f"Level {level}: {data.stage(state.stage_id).hint_ladder.text(level)}"]
+    hint = hint_text(data, state)
+    if hint is not None:
+        parts += ["## Current hint", f"Level {state.hint_level[state.stage_id]}: {hint}"]
 
     if any(s.move in (Move.reveal, Move.reflect_prompt) for s in decision.moves):
         parts += ["## Novice's frame history", memory.frame_history(records)]

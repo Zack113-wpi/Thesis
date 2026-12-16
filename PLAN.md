@@ -11,7 +11,8 @@ Progress:
 - **C7 done:** 217 offline tests plus 5 live tests. Report: `reports/c7_2026-12-10.md`; API in `RETRIEVAL.md`. Harness run 3 with the final configuration: `reports/c6_2026-12-10_run3_final.md`.
 - **T1 done:** 269 offline tests and 6 live tests pass. Report: `reports/t1_2026-12-11.md`. The mock lesson `data/lessons/pump_low_flow_mock.json` is waiting for your review (`reviewed: false`).
 - **T2 done:** 357 offline tests, 88 of them new. T2 has no LLM calls, so it adds no live tests. Report: `reports/t2_2026-12-15.md`. Q8–Q15 defaults confirmed 2026-12-15.
-- Waiting for the go-ahead on T3. Q22 (§9) can wait until T5's measurements. Q20 and Q21 can wait until T6.
+- **T3 done:** 395 offline tests, 38 of them new, plus 1 new live test (run twice). Report: `reports/t3_2026-12-16.md`; live transcript: `reports/t3_2026-12-16_live.md`.
+- Waiting for the go-ahead on T4, and answers to Q23–Q24 (§9: the handler and leak thresholds don't fit real embeddings). Q22 can wait until T5's measurements. Q20 and Q21 can wait until T6.
 Deadline: 2027-05-01.
 
 ---
@@ -76,6 +77,9 @@ tutor/
   turn.py               plain data passed between a turn's code steps (facts, decision)
   compiler.py  classifier.py  handler.py  learner_merge.py  ledger.py
   summarizer.py  memory.py  policy.py  gate.py  responder.py  leak.py
+  templates.py          the responder's fallback replies, one per move (T3)
+  embed_cache.py        embedding cache in tutor.db (T3)
+  runtime.py            builds the tutor from config: store, retrieval reader, LLM client, cached embedder (T3)
   sequencer.py  session.py (turn loop)  sim.py (simulated novices)  cli.py
 prompts/capture/*.md  prompts/tutor/*.md
 prompts/harness/*.md    the C6 harness's passage selector (measuring instrument, not an agent)
@@ -88,7 +92,8 @@ data/
 reports/                harness and simulation reports (committed)
 scripts/                demo runners behind the reports
 tests/                  unit tests; fakes.py (FakeLLM, FakeEmbedder); case_fixture.py (restores a `capture export`);
-                        tutor_fixture.py (T1 fixture case, scripted classifier outputs, stub embedder); live tests marked
+                        tutor_fixture.py (T1 fixture case, scripted classifier outputs, stub embedder); live tests marked;
+                        test_live_tutor.py (T3: five scripted messages through the real agents)
 ```
 
 ---
@@ -233,7 +238,13 @@ Built at C7 and documented in `RETRIEVAL.md`:
 ### Tables (`tutor.db`)
 `sessions`, `turns`, `novice_records`, `novice_relations`, `novice_status_events`, `learner_state` (current snapshot) + `learner_state_log`, `policy_decisions`, `ledger_items`, `summaries`, `leak_checks`, `unmatched_requests`, `tp_outcomes`, `embedding_cache`, `llm_calls`.
 
-Added at T2 for the trace: `classifier_outputs`, `merge_log`, `ledger_events` (an item is open until it has a `closed` event), `handler_replies`, `early_requests` (Q12) and `gate_contexts`. `summaries`, `leak_checks`, `embedding_cache` and `llm_calls` come with T3.
+Added at T2 for the trace: `classifier_outputs`, `merge_log`, `ledger_events` (an item is open until it has a `closed` event), `handler_replies`, `early_requests` (Q12) and `gate_contexts`.
+
+Added at T3:
+- `summaries`: session_id, version, turn, stage_id, reason (every_n_turns | stage_change), text, cited_record_ids, new_record_ids, llm_call_id.
+- `leak_checks`: one row per checked text. `checked` is responder or classifier; `draft_kind` is llm, regenerated or template (responder) or content / check_query (classifier). It holds the text, the hits that count, the exempt matches, the judge's verdict, `outcome` (sent | blocked | kept | replaced), the reason and the LLM call ID.
+- `embedding_cache`: model, text_sha, text, vector.
+- `llm_calls`: same format as capture.db.
 
 ### Turn loop (`tutor/session.py`)
 ```
@@ -340,7 +351,9 @@ This formalizes the spec's rules. The order and the phase conditions are my read
   | `menu_max_items` | 3 (added at T2) |
   | `probes_before_hint` | 2 |
   | `turns_before_ladder` | 6 |
+  | `validation_retries` | 1 (added at T3) |
   | `summarize_every_n_turns` | 4 |
+  | `summary_max_words` | 250 (added at T3; "150 to 250 words", only the upper end enforced) |
   | `raw_turns_in_memory` | 3 |
   | `leak_threshold` | 0.85 |
   | `fading_window_sessions` | 2 |
@@ -609,6 +622,28 @@ Options:
 
 Recommendation: decide with T5's data. The "anchors on the first hypothesis" and "passive" personas will show whether this happens. Until then the code follows the spec (a).
 
+**Q23 (raised at T3). The request handler's threshold (`request_match_threshold` 0.80) is far above real embedding scores. Open.**
+
+With `text-embedding-3-small`, requests that should match score 0.36–0.93 against the right check, and requests for checks the case doesn't have score 0.36–0.47 (8 and 6 probe queries, `reports/t3_2026-12-16.md`). At 0.80, 3 of the 8 match; at 0.50, 7 of the 8 (one as a menu) and no false match, with a thin margin. In the live run "What was the plant doing that night?" (0.36) got "not recorded" although the case has "Plant operating conditions".
+
+Options:
+- **(a) Lower the threshold to 0.50** now; recalibrate in T5 on the simulated novices' requests.
+- **(b) The classifier fills `check_query` with the closest name** from the checks available now (the novice already sees that list), or the novice's words if none fits. Exact matching then does most of the work. No extra call.
+- **(c) Keep 0.80 and add a cheap-LLM matcher** over the top embedding candidates. Departs from the spec's handler.
+
+Recommendation: (a), then look again after T5.
+
+**Q24 (raised at T3). The leak checker's threshold (`leak_threshold` 0.85) catches only near-copies. Open.**
+
+Near-copies of held-back records score 0.96–1.00; paraphrased leaks 0.66–0.81, and harmless tutor sentences not already exempt up to 0.57. Key terms catch most paraphrases, but not "Have you thought about whether the vibration follows the discharge valve?" (0.71) or "What if the pump is running far below its design flow?" (0.66).
+
+Options:
+- **(a) Lower the threshold to 0.70** now; T5 measures false blocks.
+- **(b) Keep 0.85 and switch on the LLM judge** (`leak_llm_judge`).
+- **(c) Keep 0.85** and decide in T5.
+
+Recommendation: (a), with the judge off until T5 shows whether paraphrased leaks happen.
+
 The original questions, kept for the record:
 
 **Needed before C1–C3**
@@ -800,3 +835,37 @@ Added while building T2:
 - **Support:** each session has a starting hint level and a `probes_before_hint` count. Both default to the config values; fading (T7) will set them from the learner's history.
 - **Modes:** T2 builds coach mode. Assessment and modeling come with T4, as the plan has them.
 - **Tutor replies** are stored from T3, when the responder exists. Until then, the memory view's raw turns hold the novice's messages only.
+
+Added while building T3:
+- **Agents** (all through `core/llm.py`: strict JSON schema, Pydantic, one retry with the problems appended, every attempt in tutor.db's `llm_calls` with the session, turn and stage):
+  - `tutor.frame_classifier` (strong) → `ClassifierOutput`;
+  - `tutor.session_summarizer` (cheap) → `{summary, cited_record_ids}`;
+  - `tutor.responder` (cheap) → `{message}`;
+  - `tutor.leak_judge` (cheap, off by default) → `{reveals, explanation}`.
+- **Classifier context**, beyond the spec's list (message, released items, memory view, rubric):
+  - the phase;
+  - the tutor's last message;
+  - every hypothesis with its status;
+  - the trigger cue's text, and whether the novice has seen it.
+
+  The novice has already seen or said all of these, except the rubric, which the spec gives the classifier anyway. Targets and released IDs are not validated in the classifier: learner merge rejects bad ones and keeps the rest of the output.
+- **Commitments:** after the first live run, the prompt says a commitment needs explicit committing words, or a clear yes when asked. A hedged guess is a hypothesis only. Without this the trigger result came out before any commitment.
+- **Classifier leak check:** `check_query` is checked as well as `content`, since it is echoed into the responder's context. A field that leaks becomes the novice's exact message.
+- **Classifier failure:** after its retry, the step raises `ClassifierFailed` before anything is written (the `llm_calls` rows stay). The turn doesn't happen and isn't counted. T4's CLI will ask the novice to send the message again.
+- **Summarizer:**
+  - It runs after the policy decision, so the responder's summary includes the current turn. The policy never reads the summary.
+  - Input: the previous summary, the novice records it hasn't seen, and the status changes since (a drop adds no record).
+  - Cited IDs, in the list or inline as `[N12]`, must be this session's novice records. Only the upper word limit is enforced (×1.2).
+  - A failed run writes no version, so its records go to the next run.
+- **Leak checker:**
+  - **Targets:** held-back records of stages not yet revealed, each whole and sentence by sentence, plus each turning point's frame before, frame after and behaviour change. Also the key terms, as whole words or phrases.
+  - **Allowed texts:** every message so far, the released items and results, the current hint and, for a responder draft, the gate context itself.
+  - **Exemptions:** a key term is exempt when it appears in an allowed text. A sentence is exempt when it is at least `leak_threshold` similar to an allowed sentence.
+  - **Logging:** every record over the threshold is logged, not only the best match.
+- **Responder:**
+  - The regeneration note quotes the draft's blocked sentences and the key terms it used, never the held-back text.
+  - The template is generic (no domain words), built from the move's parameters and the hint text. It is leak-checked and logged too.
+  - "One question at a time" is in the prompt but not enforced, because the mock lesson's level-2 hints and stage-2 survival question hold two questions each. T6's compiler should write one-question texts.
+- **Transactions:** LLM and embedding calls run outside the turn's transaction, because their logging commits. The embedding cache refuses to write inside an open transaction.
+- **Gate:** `released_texts`, `hint_text` and `expert_sequence` are now public, for the leak checker and the templates. The context it builds is unchanged.
+- **Sessions** started without an LLM client work exactly as in T2: scripted classifier outputs, no replies.

@@ -1,11 +1,22 @@
-"""Turn loop: wires the code steps of a tutor turn together.
+"""Turn loop: wires the steps of a tutor turn together.
 
-    classify → handle check request → learner_merge → ledger → (summarize every N / on stage change)
-    → policy.decide → gate.build_context → responder → leak check → store turn
+    classify (LLM) → leak-check its text fields → handle check requests
+    → [transaction] learner merge → ledger → policy.decide → apply the decision
+    → summarize (LLM, every N turns or on a stage change)
+    → gate.build_context → responder (LLM) → leak check (regenerate once → template)
+    → [transaction] store the tutor's reply and the leak checks
 
-T2 builds the code core: the classifier output is given (scripted), and the turn ends at the gate
-context. T3 adds the classifier, summarizer, responder and leak checker around it; T4 the CLI and
-the assessment and modeling modes.
+LLM and embedding calls run outside the turn's transaction: they log to llm_calls (and the embedding
+cache), and those writes commit. The code steps that change the learner state run in one transaction,
+so a turn's records, state and decision are written together or not at all.
+
+The summarizer runs after the decision, not before it as PLAN §6's diagram has it: the policy never
+reads the summary, and this way the responder gets a summary that includes this turn (on a stage
+change, the reflection that ended the stage).
+
+`step(message, output)` takes a scripted classifier output (T2 tests); `step(message)` calls the
+classifier. A session started without an LLM client has no classifier, summarizer or responder, and
+its turns end at the gate context, as in T2. Assessment and modeling modes arrive with T4.
 """
 
 from __future__ import annotations
@@ -14,14 +25,20 @@ from dataclasses import dataclass
 
 from capture.retrieval import CaptureReader
 from core.embeddings import Embedder
+from core.llm import LLMClient
+from tutor.classifier import Classifier, ClassifyResult
 from tutor.config import TutorConfig
-from tutor.gate import GateContext, LessonData, build_context
+from tutor.gate import GateContext, LessonData, build_context, hint_text, released_texts
 from tutor.handler import RequestHandler
-from tutor.learner_merge import LearnerMerge, held_requests
+from tutor.leak import LeakChecker
+from tutor.learner_merge import LearnerMerge, SessionEnded, held_requests
 from tutor.lesson import Lesson
+from tutor.memory import NO_SUMMARY
 from tutor.policy import PolicyInput, decide
+from tutor.responder import Reply, Responder
 from tutor.schema import ChangeType, ClassifierOutput, LearnerState, Mode, Support
 from tutor.store import TutorStore
+from tutor.summarizer import SessionSummarizer
 from tutor.turn import Decision, TurnFacts
 
 
@@ -31,6 +48,9 @@ class TurnResult:
     decision: Decision
     facts: TurnFacts
     context: GateContext
+    reply: Reply | None = None
+    classification: ClassifyResult | None = None
+    summary_version: int | None = None
 
     @property
     def rule(self) -> str:
@@ -40,33 +60,60 @@ class TurnResult:
     def moves(self) -> list[str]:
         return self.decision.move_names
 
+    @property
+    def text(self) -> str | None:
+        return self.reply.text if self.reply else None
+
+
+@dataclass
+class Agents:
+    classifier: Classifier
+    summarizer: SessionSummarizer
+    responder: Responder
+    checker: LeakChecker
+
+    @classmethod
+    def build(cls, llm: LLMClient, store: TutorStore, data: LessonData, cfg: TutorConfig,
+              embedder: Embedder | None) -> Agents:
+        checker = LeakChecker(data, embedder, cfg.leak_threshold, judge_llm=llm if cfg.leak_llm_judge else None)
+        return cls(Classifier(llm, checker),
+                   SessionSummarizer(llm, store, cfg.summary_max_words, cfg.summarize_every_n_turns),
+                   Responder(llm, checker, use_judge=cfg.leak_llm_judge),
+                   checker)
+
 
 class TutorSession:
     def __init__(self, store: TutorStore, data: LessonData, handler: RequestHandler, cfg: TutorConfig,
-                 merge: LearnerMerge):
+                 merge: LearnerMerge, agents: Agents | None = None):
         self.store = store
         self.data = data
         self.lesson = data.lesson
         self.handler = handler
         self.cfg = cfg
         self.merge = merge
+        self.agents = agents
 
     @classmethod
     def start(cls, store: TutorStore, lesson: Lesson, reader: CaptureReader, cfg: TutorConfig,
               learner_id: str, mode: Mode = Mode.coach, embedder: Embedder | None = None,
-              support: Support | None = None) -> tuple[TutorSession, TurnResult]:
+              support: Support | None = None, llm: LLMClient | None = None,
+              leak_embedder: Embedder | None = None) -> tuple[TutorSession, TurnResult]:
         """Open a session and run turn 0: the brief. `support` defaults to the config's counts
-        (fading across sessions, T7, will set it from the learner's history)."""
+        (fading across sessions, T7, will set it from the learner's history). With `llm`, the session
+        has the classifier, summarizer and responder; the leak checker embeds with `leak_embedder`
+        (default: `embedder`)."""
         if mode != Mode.coach:
             raise NotImplementedError("assessment and modeling modes arrive with T4")
         data = LessonData.load(lesson, reader)
         handler = RequestHandler(lesson, cfg, embedder)
         support = support or Support(start_hint_level=0, probes_before_hint=cfg.probes_before_hint)
+        agents = Agents.build(llm, store, data, cfg, leak_embedder or embedder) if llm else None
         with store.transaction():
             merge = LearnerMerge.start(store, lesson, learner_id, mode, support)
-            session = cls(store, data, handler, cfg, merge)
-            result = session._decide_and_apply(TurnFacts(turn=0, session_start=True), None, "")
-        return session, result
+            session = cls(store, data, handler, cfg, merge, agents)
+            facts = TurnFacts(turn=0, session_start=True)
+            decision = session._decide(facts, None, "")
+        return session, session._finish(decision, facts, None)
 
     @property
     def state(self) -> LearnerState:
@@ -76,16 +123,38 @@ class TutorSession:
     def session_id(self) -> str:
         return self.merge.state.session_id
 
-    def step(self, message: str, output: ClassifierOutput, source: str = "scripted") -> TurnResult:
-        """One novice turn with a given classifier output."""
-        with self.store.transaction():
-            stage_index = self.state.stage_index
-            replies = [self.handler.match(c.check_query, stage_index) if c.change_type == ChangeType.check_request
-                       else None for c in output.changes]
-            facts, msg_id = self.merge.apply_changes(output, message, replies, source)
-            return self._decide_and_apply(facts, msg_id, message)
+    def step(self, message: str, output: ClassifierOutput | None = None, source: str = "scripted") -> TurnResult:
+        """One novice turn. Without `output`, the classifier labels the message (raises ClassifierFailed,
+        with nothing written but the llm_calls rows, if it fails)."""
+        if not message.strip():
+            raise ValueError("the novice's message is empty")
+        if self.state.ended:
+            raise SessionEnded(f"session {self.session_id} has ended")
+        classification = None
+        if output is None:
+            if self.agents is None:
+                raise ValueError("no classifier: pass a scripted output, or start the session with an LLM client")
+            state = self.state
+            classification = self.agents.classifier.classify(
+                message, state=state, data=self.data, records=self.store.records(state.session_id),
+                ledger_items=self.merge.ledger.open_items(), turns=self.store.turns(state.session_id),
+                allowed=[*self._shown(state), message])
+            output, source = classification.output, "llm"
 
-    def _decide_and_apply(self, facts: TurnFacts, msg_id: int | None, message: str) -> TurnResult:
+        stage_index = self.state.stage_index
+        replies = [self.handler.match(c.check_query, stage_index) if c.change_type == ChangeType.check_request
+                   else None for c in output.changes]
+        with self.store.transaction():
+            facts, msg_id = self.merge.apply_changes(output, message, replies, source)
+            if classification is not None:
+                self._log_classifier_checks(classification, facts.turn)
+            decision = self._decide(facts, msg_id, message)
+        return self._finish(decision, facts, classification)
+
+    # -- steps -------------------------------------------------------------------
+
+    def _decide(self, facts: TurnFacts, msg_id: int | None, message: str) -> Decision:
+        """Policy decision and its state changes (inside the turn's transaction)."""
         state = self.state
         ledger = self.merge.ledger
         p = PolicyInput(state=state, facts=facts, open_items=ledger.open_items(),
@@ -96,9 +165,59 @@ class TutorSession:
                                 decision.rule.value, [m.as_dict() for m in decision.moves], decision.inputs)
         self.merge.apply_decision(decision, facts, msg_id, message)
         self.merge.save()
+        return decision
+
+    def _finish(self, decision: Decision, facts: TurnFacts, classification: ClassifyResult | None) -> TurnResult:
+        """Summary (if due), gate context, reply."""
+        sid = self.session_id
+        summary_version = None
+        summary = NO_SUMMARY
+        if self.agents is not None:
+            reason = self.agents.summarizer.reason(facts.turn, decision.next_stage)
+            if reason:
+                summary_version = self.agents.summarizer.update(sid, facts.turn, self.state.stage_id, reason)
+            summary = self.agents.summarizer.current(sid)
+
         after = self.state
-        context = build_context(decision, after, self.data, ledger.open_items(),
-                                self.store.records(after.session_id), self.store.turns(after.session_id),
-                                self.cfg.raw_turns_in_memory)
-        self.store.add_gate_context(after.session_id, facts.turn, context.moves, context.record_ids, context.text)
-        return TurnResult(facts.turn, decision, facts, context)
+        with self.store.transaction():
+            context = build_context(decision, after, self.data, self.merge.ledger.open_items(),
+                                    self.store.records(sid), self.store.turns(sid), self.cfg.raw_turns_in_memory,
+                                    summary=summary)
+            self.store.add_gate_context(sid, facts.turn, context.moves, context.record_ids, context.text)
+
+        reply = None
+        if self.agents is not None:
+            reply = self.agents.responder.reply(context, decision, after, self.data, self._shown(after), facts.turn)
+            with self.store.transaction():
+                self.store.add_turn(sid, facts.turn, "tutor", reply.text)
+                for a in reply.attempts:
+                    judge = dict(a.report.judge or {})
+                    if a.judge_call_ids:
+                        judge["call_ids"] = a.judge_call_ids
+                    self.store.add_leak_check(
+                        session_id=sid, turn=facts.turn, stage_id=after.stage_id, checked="responder",
+                        draft_kind=a.kind, text=a.text, hits=[h.as_dict() for h in a.report.hits],
+                        exempt=[h.as_dict() for h in a.report.exempt], judge=judge,
+                        outcome="blocked" if a.kind != "template" and a.blocked else "sent",
+                        reason=a.reason, llm_call_id=a.call_id)
+        return TurnResult(facts.turn, decision, facts, context, reply, classification, summary_version)
+
+    # -- helpers -----------------------------------------------------------------
+
+    def _shown(self, state: LearnerState) -> list[str]:
+        """What the novice has said or been shown: every message so far, the released items and check
+        results, and the current hint text. The leak checker's allowed texts."""
+        hint = hint_text(self.data, state)
+        return ([t["text"] for t in self.store.turns(state.session_id)] + released_texts(self.data, state)
+                + ([hint] if hint else []))
+
+    def _log_classifier_checks(self, c: ClassifyResult, turn: int) -> None:
+        state = self.state
+        for f in c.checks:
+            self.store.add_leak_check(
+                session_id=state.session_id, turn=turn, stage_id=state.stage_id, checked="classifier",
+                draft_kind=f.field, text=f.original, hits=[h.as_dict() for h in f.report.hits],
+                exempt=[h.as_dict() for h in f.report.exempt], judge=None,
+                outcome="replaced" if f.replaced else "kept",
+                reason=f"change {f.change_index}" + (": replaced by the novice's exact message" if f.replaced else ""),
+                llm_call_id=c.call_ids[-1] if c.call_ids else -1)

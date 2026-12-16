@@ -21,6 +21,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from core import calllog
 from core.db import append_only_triggers, connect, now_iso
 from tutor.schema import (
     LearnerState,
@@ -44,7 +45,7 @@ APPEND_ONLY = (
     "sessions", "turns", "classifier_outputs", "novice_records", "novice_relations",
     "novice_status_events", "learner_state_log", "merge_log", "policy_decisions", "ledger_items",
     "ledger_events", "handler_replies", "unmatched_requests", "early_requests", "tp_outcomes",
-    "gate_contexts",
+    "gate_contexts", "summaries", "leak_checks", "embedding_cache",
 )
 
 SCHEMA = f"""
@@ -263,7 +264,57 @@ CREATE TABLE IF NOT EXISTS gate_contexts (
     text               TEXT NOT NULL,
     created_time       TEXT NOT NULL
 );
-""" + "".join(append_only_triggers(t) for t in APPEND_ONLY)
+
+-- Session summaries (T3), one row per version. new_record_ids are the novice records the
+-- summarizer was given for the first time; a failed run writes no row, so its records go to the
+-- next run.
+CREATE TABLE IF NOT EXISTS summaries (
+    session_id       TEXT NOT NULL REFERENCES sessions(session_id),
+    version          INTEGER NOT NULL,
+    turn             INTEGER NOT NULL,
+    stage_id         TEXT NOT NULL,
+    reason           TEXT NOT NULL CHECK (reason IN ('every_n_turns', 'stage_change')),
+    text             TEXT NOT NULL,
+    cited_record_ids TEXT NOT NULL,
+    new_record_ids   TEXT NOT NULL,
+    llm_call_id      INTEGER NOT NULL,
+    created_time     TEXT NOT NULL,
+    PRIMARY KEY (session_id, version),
+    CHECK ({_checks('text')})
+);
+
+-- Leak checks (T3): one row per checked text.
+--   checked: responder (a draft reply) | classifier (a content or check_query field)
+--   draft_kind: llm | regenerated | template (responder); content | check_query (classifier)
+--   outcome: sent | blocked (responder); kept | replaced (classifier)
+-- hits are the matches that count; exempt are matches already in what the novice said or was shown.
+CREATE TABLE IF NOT EXISTS leak_checks (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id   TEXT NOT NULL REFERENCES sessions(session_id),
+    turn         INTEGER NOT NULL,
+    stage_id     TEXT NOT NULL,
+    checked      TEXT NOT NULL CHECK (checked IN ('responder', 'classifier')),
+    draft_kind   TEXT NOT NULL,
+    text         TEXT NOT NULL,
+    hits         TEXT NOT NULL,
+    exempt       TEXT NOT NULL,
+    judge        TEXT NOT NULL,
+    outcome      TEXT NOT NULL CHECK (outcome IN ('sent', 'blocked', 'kept', 'replaced')),
+    reason       TEXT NOT NULL,
+    llm_call_id  INTEGER NOT NULL,
+    created_time TEXT NOT NULL
+);
+
+-- Embedding vectors by text, so the leak checker embeds each sentence once per model.
+CREATE TABLE IF NOT EXISTS embedding_cache (
+    model        TEXT NOT NULL,
+    text_sha     TEXT NOT NULL,
+    text         TEXT NOT NULL,
+    vector       BLOB NOT NULL,
+    created_time TEXT NOT NULL,
+    PRIMARY KEY (model, text_sha)
+);
+""" + "".join(append_only_triggers(t) for t in APPEND_ONLY) + calllog.SCHEMA
 
 
 class TutorStore:
@@ -473,6 +524,48 @@ class TutorStore:
     def gate_contexts(self, session_id: str) -> list[sqlite3.Row]:
         return self.conn.execute(
             "SELECT * FROM gate_contexts WHERE session_id = ? ORDER BY id", (session_id,)).fetchall()
+
+    # -- summaries and leak checks (T3) ----------------------------------------------
+
+    def add_summary(self, session_id: str, turn: int, stage_id: str, reason: str, text: str,
+                    cited_record_ids: list[str], new_record_ids: list[str], llm_call_id: int) -> int:
+        row = self.conn.execute("SELECT COALESCE(MAX(version), 0) AS v FROM summaries WHERE session_id = ?",
+                                (session_id,)).fetchone()
+        version = row["v"] + 1
+        self.conn.execute(
+            "INSERT INTO summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (session_id, version, turn, stage_id, reason, text, json.dumps(cited_record_ids),
+             json.dumps(new_record_ids), llm_call_id, now_iso()))
+        return version
+
+    def summaries(self, session_id: str) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM summaries WHERE session_id = ? ORDER BY version", (session_id,)).fetchall()
+
+    def status_changes_since(self, session_id: str, turn: int) -> list[sqlite3.Row]:
+        """Status events after `turn` on this session's novice records, other than the "created" ones."""
+        return self.conn.execute(
+            "SELECT e.* FROM novice_status_events e JOIN novice_records r ON r.record_id = e.record_id "
+            "WHERE r.session_id = ? AND e.turn > ? AND e.status <> 'active' ORDER BY e.event_id",
+            (session_id, turn)).fetchall()
+
+    def latest_summary(self, session_id: str) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM summaries WHERE session_id = ? ORDER BY version DESC LIMIT 1", (session_id,)).fetchone()
+
+    def add_leak_check(self, *, session_id: str, turn: int, stage_id: str, checked: str, draft_kind: str,
+                       text: str, hits: list[dict], exempt: list[dict], judge: dict | None, outcome: str,
+                       reason: str, llm_call_id: int) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO leak_checks (session_id, turn, stage_id, checked, draft_kind, text, hits, exempt, judge, "
+            "outcome, reason, llm_call_id, created_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (session_id, turn, stage_id, checked, draft_kind, text, json.dumps(hits), json.dumps(exempt),
+             json.dumps(judge or {}), outcome, reason or "none", llm_call_id, now_iso()))
+        return int(cur.lastrowid)
+
+    def leak_checks(self, session_id: str) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM leak_checks WHERE session_id = ? ORDER BY id", (session_id,)).fetchall()
 
     # -- ledger ------------------------------------------------------------------
 
