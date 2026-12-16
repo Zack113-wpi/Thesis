@@ -18,7 +18,8 @@ Progress:
 - **T5 done:** 441 offline tests, 21 of them new, plus 20 live simulated sessions (4 personas × 5) and a leak audit. Report: `reports/t5_2026-12-16.md`; tables: `reports/t5_2026-12-16_sims.md`; transcripts: `reports/t5_2026-12-16_transcripts.md`. Live cost ≈ $3.80.
 - Q22 (b), Q23 (c), Q26 (b) and Q27 (b)+(c) decided 2026-12-16 and applied before T6; Q27 (c) is part of T6. 461 offline tests, 20 of them new; the tutor live tests pass. Report: `reports/t5_decisions_2026-12-16.md`. See §9 and "Added after T5" at the end. Q24 stays at 0.70 with the judge off.
 - **T6 started 2026-12-16.** `tutor lesson approve` is built. The default assignment rules, Q20 (a), Q21 (b), Q28 (b), Q29 (a), Q30 (b), Q31 (a)+(c) and the smaller choices in `reports/t6_proposal_2026-12-16.md` were approved 2026-12-16.
-- **T6 done:** 498 offline tests, 36 of them new, plus 1 new live test and live compiles of the C6 case and the reference case. Report: `reports/t6_2026-12-16.md`; compile reports and diffs: `reports/t6_compile_*.md`, `reports/t6_diff_*.md`. Compiled lessons `data/lessons/pump_p101.json` and `pump_p101_ref.json` and the hand-built `pump_p101_handbuilt.json` await review (`reviewed: false`). Q32 is open. Live cost ≈ $0.21 for 8 compiles.
+- **T6 done:** 498 offline tests, 36 of them new, plus 1 new live test and live compiles of the C6 case and the reference case. Report: `reports/t6_2026-12-16.md`; compile reports and diffs: `reports/t6_compile_*.md`, `reports/t6_diff_*.md`. Compiled lessons `data/lessons/pump_p101.json` and `pump_p101_ref.json` and the hand-built `pump_p101_handbuilt.json` await review (`reviewed: false`). Q32 decided 2026-12-16: (a). Live cost ≈ $0.21 for 8 compiles.
+- **T7 started 2026-12-16.** Proposal: `reports/t7_proposal_2026-12-16.md` (fixture cases, sequencer rules, fading tiers). Nothing built yet; Q33–Q41 are open.
 Deadline: 2027-05-01.
 
 ---
@@ -821,7 +822,7 @@ The hand-built lesson is for the reference case, not the C6 case, and their reco
 
 Recommendation: (a) plus (c).
 
-**Q32 (raised at T6). A check whose record comes after its stage's turning point. Open.**
+**Q32 (raised at T6). A check whose record comes after its stage's turning point. Decided 2026-12-16: (a).**
 
 By the approved rules, an observation after a stage's turning point (and before the stage's decision) is a check the novice can ask for from the stage's start. Records after the last turning point belong to the last stage. That is how the mock lesson works: the bearing checks R17 and R18 come after the alignment turning point, and the flow reading R25 and the throttle test R27 come after the second one. But C6 captured only the first turning point, so the valve observation R24 and the throttle test R18 (in the full story, the trigger and the confirmation of the second turning point) become stage-1 checks. The hand-built C6 lesson holds them back. Options:
 - (a) Keep the rule. The compile report flags every such check for the reviewer (built at T6).
@@ -829,6 +830,83 @@ By the approved rules, an observation after a stage's turning point (and before 
 - (c) A check can be marked "available after the trigger": a lesson-schema field plus a handler/policy rule. This is a schema and policy change.
 
 Recommendation: (a). C6's real gap is the missing second turning point, which is a capture issue for T8.
+
+Decided (a): the rule stays, and the compile report flags each such check for the reviewer.
+
+**Q33 (raised at T7). The fixture cases. Open.**
+
+T7 needs 3–5 linked cases with lessons; only the reference case exists (the C6 case is the same story). Options:
+- (a) four new short cases B–E, invented for T7 and linked to the reference case: B differs_from its TP1, C similar_to TP1 with other tags, D similar_to TP1 (remedial), E similar_to TP2 (remedial);
+- (b) three new cases (no E): a missed TP2 then has no remedial case;
+- (c) as (a), with C from another domain to test domain-agnosticism.
+
+Recommendation: (a). Details in `reports/t7_proposal_2026-12-16.md` §2.
+
+**Q34 (raised at T7). How the fixture cases are linked. Open.**
+
+Options:
+- (a) a links file loaded after the cases by a new `capture load-case-set`, link ends named by case and temp_id, through Merge; plus one live case-linker comparison on a copy;
+- (b) global record IDs in the case files (breaks if the load order changes);
+- (c) the live case linker's proposals only (links can change between runs).
+
+Recommendation: (a).
+
+**Q35 (raised at T7). The sequencer's lesson pool and its anchor. Open.**
+
+Pool: (a) a course file listing one lesson per case; (b) every lesson in `lessons_dir` (today two per case). Anchor: (a) computed (known trigger, active, documented or verified evidence, not low confidence, has a later turning point, most links); (b) named in the course file; (c) computed with an optional override.
+
+Recommendation: pool (a), anchor (a).
+
+**Q36 (raised at T7). The return to the anchor from a different turning point. Open.**
+
+A lesson runs all its stages, so a first visit would show every reveal. Options:
+- (a) stage ranges: the first visit runs up to the anchor's stage and closes without the closing items; the return starts at the next stage with a recap of the earlier stages. Changes P01 and P09 (policy), not the lesson schema;
+- (b) rerun the whole anchor lesson (measures recall);
+- (c) one lesson per turning point, cut by the compiler (changes the assignment rules).
+
+Recommendation: (a). This is a policy change.
+
+**Q37 (raised at T7). The cross-case prompt for a differs_from case. Open.**
+
+Options:
+- (a) a fixed template sentence in the brief: "This looks like a case you have worked on before. What would you check before assuming the same cause?";
+- (b) as (a), naming the earlier case (needs a lesson `title`: schema change);
+- (c) LLM-written from the link reason (leak risk).
+
+Recommendation: (a).
+
+**Q38 (raised at T7). What a missed turning point brings in. Open.**
+
+Options:
+- (a) an unseen case with a similar_to turning point; prefer cases outside the plan, then shared context tags; one per missed turning point, no chains; if none, carry on;
+- (b) as (a), with differs_from as a fallback;
+- (c) replay the missed stage in modeling mode first, then the similar_to case.
+
+Only `missed` counts. Recommendation: (a).
+
+**Q39 (raised at T7). Fading: when each tier applies. Open.**
+
+Options:
+- (a) outcomes in the last 2 finished coach or assessment sessions; supported when more than half are missed, independent when more than half are reached unprompted, else default; set afresh each session against the config values; new `fading_majority: 0.5`;
+- (b) steps that build up from session to session, within bounds;
+- (c) as (a), counting sessions rather than outcomes.
+
+Recommendation: (a).
+
+**Q40 (raised at T7). Fading: what each tier does. Open.**
+
+- Starting hint level 1: (a) given once with the first probe after the commit (P12); (b) skipped silently, as today; (c) given in the brief (breaks Q15).
+- Data hints (supported): a level-1 hint releases the stage's earliest non-trigger check the novice hasn't asked for.
+- Open probes (independent): P12 and P17 probes become open (`focus: open`).
+- Explain unprompted (independent): each stage's brief asks the novice to explain their reasoning as they go.
+
+`Support` gains `data_hints`, `open_probes`, `explain_reasoning` and `basis`: a learner-state schema change, and policy changes to P12 and the level-1 hint. Recommendation: (a), with the rest as described.
+
+**Q41 (raised at T7). The multi-session simulations. Open.**
+
+Memory: (a) none; (b) the persona gets the tutor's reveal messages from its earlier sessions; (c) both, for a comparison. Size: 4 personas × 1, 2 or 3 learners (about $3, $6 or $9).
+
+Recommendation: memory (b), 4 personas × 2 learners (about $6).
 
 ## 10. Smaller choices I made (say if you want any changed)
 
