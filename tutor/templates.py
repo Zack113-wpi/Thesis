@@ -54,7 +54,11 @@ def _step(data: LessonData, step: MoveStep, state: LearnerState, last: bool) -> 
             lines.append("Checks you can ask for: " + "; ".join(p["menu"]) + ".")
         if p.get("new_checks"):
             lines.append("New checks you can now ask for: " + "; ".join(p["new_checks"]) + ".")
-        lines.append("What do you think the problem is, what might explain it, and what would you check first?")
+        if "walkthrough_steps" in p:
+            lines.append(f"Next I'll walk you through how the expert investigated, in {p['walkthrough_steps']} steps. "
+                         "Send any message to go on, or ask a question along the way.")
+        else:
+            lines.append("What do you think the problem is, what might explain it, and what would you check first?")
         return "\n".join(lines)
     if m == Move.prompt_frame:
         wanted = [_MISSING[x] for x in p["missing"] if x in _MISSING]
@@ -92,7 +96,8 @@ def _step(data: LessonData, step: MoveStep, state: LearnerState, last: bool) -> 
         return p["survival_question"]
     if m == Move.reveal:
         stage = data.stage(p["stage_id"])
-        lines = ["Here is what the expert did at this point:"]
+        lines = [f"Part {p['part']} of {p['parts']}: what the expert did." if "part" in p
+                 else "Here is what the expert did at this point:"]
         lines += [f"- {_record_text(data, r)}" for r in p["record_ids"]]
         before, after = expert_sequence(data, stage)
         lines.append("The expert's checks in this part: " + ("; ".join(before) or "none") + ".")
@@ -107,12 +112,39 @@ def _step(data: LessonData, step: MoveStep, state: LearnerState, last: bool) -> 
         ids = [*p["outcome_ids"], *p["open_question_ids"], *p["reflection_ids"]]
         lines = ["The case closes here:"] + [f"- {_record_text(data, r)}" for r in ids]
         lines.append("In a few sentences, how did the problem change for you as the case went on?")
-        return "\n".join(lines)
+        return _question_line(p) + "\n".join(lines)
+    if m == Move.model_step:
+        lines = [f"Step {p['step']} of {p['of']} of the expert's investigation:"]
+        lines += [f"- {_shown_text(data, i)}" for i in p["ids"]]
+        lines.append("Send any message to go on, or ask a question.")
+        return _question_line(p) + "\n".join(lines)
+    if m == Move.ack:
+        text = "I can't help with that during the assessment." if p["declined"] else "Noted."
+        if p["held_requests"]:
+            text += (" I have noted your request for " + _join([f'"{h["query"]}"' for h in p["held_requests"]])
+                     + "; the result comes once you have committed to a view.")
+        if p["expecting"] == "commitment":
+            return text + " When you are ready, commit to a view: what the problem is and what explains it."
+        return text + " Ask for any check you want."
     if m == Move.end:
         return "Thank you. The session is over."
     if m == Move.redirect:
         return "Let's get back to the case. What is your current explanation?"
-    raise ValueError(f"no template for move {m.value} yet")
+    raise ValueError(f"no template for move {m.value}")
+
+
+def _shown_text(data: LessonData, rid: str) -> str:
+    """A walkthrough step's item: a check's result, a stage-start item's text, or a record's content."""
+    if rid in data.checks:
+        return data.checks[rid].result_text
+    if rid in data.items:
+        return data.items[rid].text
+    return _record_text(data, rid)
+
+
+def _question_line(p: dict) -> str:
+    """Modeling mode: a template can't answer a question, so it says so before the step."""
+    return "I can only go by what the case shows, so keep that question in mind as we go on.\n" if p.get("question") else ""
 
 
 def render(decision: Decision, data: LessonData, state: LearnerState) -> str:

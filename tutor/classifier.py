@@ -122,7 +122,8 @@ class Classifier:
         exact message."""
         fields = [(i, name, getattr(ch, name)) for i, ch in enumerate(raw.changes)
                   for name in ("content", "check_query") if getattr(ch, name) != "none"]
-        reports = self.checker.check_many([text for _, _, text in fields], state.revealed_stages, allowed)
+        reports = self.checker.check_many([text for _, _, text in fields], state.revealed_stages, allowed,
+                                          state.released_ids)
         checks = [FieldCheck(i, name, text, rep, rep.blocked) for (i, name, text), rep in zip(fields, reports)]
         changes = [ch.model_copy() for ch in raw.changes]
         for c in checks:

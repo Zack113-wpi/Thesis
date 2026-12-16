@@ -21,6 +21,9 @@
 | P16 | move question | `deflect_probe` | deflected question opens |
 | P17 | otherwise | `probe` (level 0) | — |
 
+Assessment and modeling modes (T4) run the same table, first match wins, with mode-specific
+actions; the rule ID logged is the row whose condition matched. See `_assess` and `_model`.
+
 Hints never skip a level: P13-P15 raise the level by exactly one, and only P07 goes to 4 (the
 reveal). Every hint resets the unproductive count. A trigger check is "answerable" when it
 matched one check exactly (a menu that includes it is not enough).
@@ -36,11 +39,13 @@ from dataclasses import dataclass
 from tutor.config import TutorConfig
 from tutor.handler import RequestHandler
 from tutor.lesson import Lesson
+from tutor.modeling import ModelStep, next_step
 from tutor.schema import (
     HINT_MAX_BEFORE_REVEAL,
     HINT_REVEAL,
     LearnerState,
     LedgerItem,
+    Mode,
     Move,
     MoveType,
     NoviceRecord,
@@ -63,6 +68,7 @@ class PolicyInput:
     lesson: Lesson
     handler: RequestHandler
     cfg: TutorConfig
+    model_steps: tuple[ModelStep, ...] = ()  # modeling mode's walkthrough plan
 
 
 def _reply_param(req: Request) -> dict:
@@ -127,8 +133,9 @@ def _missing_for_frame(p: PolicyInput) -> list[str]:
 
 
 def decide(p: PolicyInput) -> Decision:
-    d = _decide(p)
-    d.inputs = _inputs(p)
+    mode = p.state.mode
+    d = _assess(p) if mode == Mode.assessment else _model(p) if mode == Mode.model else _decide(p)
+    d.inputs = _inputs(p) | {"mode": mode.value}
     return d
 
 
@@ -236,3 +243,97 @@ def _decide(p: PolicyInput) -> Decision:
 
     # P17 -- otherwise an open probe.
     return Decision(Rule.P17, [MoveStep(Move.probe, {"level": 0, "focus": "open"})])
+
+
+# ---------------------------------------------------------------------------
+# assessment mode (T4)
+# ---------------------------------------------------------------------------
+
+# Rows whose coach-mode action assessment mode keeps (PLAN §6). The others acknowledge (`ack`).
+ASSESS_KEEPS = frozenset({Rule.P00, Rule.P01, Rule.P02, Rule.P03, Rule.P05, Rule.P08, Rule.P11})
+_DECLINED = (MoveType.question, MoveType.ask_help, MoveType.ask_answer)
+
+
+def _ack(expecting: str, declined: bool, held: list[dict] | None = None) -> MoveStep:
+    return MoveStep(Move.ack, {"expecting": expecting, "declined": declined, "held_requests": held or []})
+
+
+def _assess(p: PolicyInput) -> Decision:
+    """Coaching off (spec): the coach table picks the row; only the rows in ASSESS_KEEPS act as in
+    coach mode. A check before the commit is still held (P04, Q11) and a commit still moves the frame
+    phase on (P12), but the novice gets an `ack`, never a hint, probe or deflection. Passing survival
+    (P07) moves straight to the next stage; after the last one comes one combined reveal and the close."""
+    d = _decide(p)
+    if d.rule in ASSESS_KEEPS:
+        return d
+    s, f = p.state, p.facts
+    declined = f.move_type in _DECLINED
+    if d.rule == Rule.P04:
+        return Decision(Rule.P04, [_ack("commitment", declined, d.moves[0].params["held_requests"])], hold=d.hold)
+    if d.rule == Rule.P07:
+        return _assess_stage_end(p)
+    if d.rule == Rule.P12:
+        return Decision(Rule.P12, [_ack("checks", declined)], new_phase=Phase.investigate)
+    if d.rule in (Rule.P09, Rule.P10):
+        raise RuntimeError(f"assessment mode has no reflect phase (rule {d.rule.value})")
+    return Decision(d.rule, [_ack("checks" if s.committed else "commitment", declined)])
+
+
+def _assess_stage_end(p: PolicyInput) -> Decision:
+    s, stages = p.state, p.lesson.stages
+    if s.stage_index + 1 < len(stages):
+        nxt = stages[s.stage_index + 1]
+        items = [i.item_id for i in nxt.released_at_start]
+        return Decision(Rule.P07, [MoveStep(Move.brief, {"stage_id": nxt.stage_id, "item_ids": items,
+                                                         "new_checks": [c.name for c in nxt.requestable_checks]})],
+                        release_ids=items, score_stage=True, next_stage=True, new_phase=Phase.frame)
+    moves = [MoveStep(Move.reveal, {"stage_id": st.stage_id, "record_ids": list(st.held_back_record_ids),
+                                    "part": k + 1, "parts": len(stages)})
+             for k, st in enumerate(stages)]
+    close, ids = _close(p)
+    return Decision(Rule.P07, [*moves, close], score_stage=True, reveal_stage_ids=[st.stage_id for st in stages],
+                    release_ids=[r for st in stages for r in st.held_back_record_ids] + ids, new_phase=Phase.close)
+
+
+def _close(p: PolicyInput, **extra) -> tuple[MoveStep, list[str]]:
+    c = p.lesson.closing
+    params = {"outcome_ids": c.outcome_ids, "open_question_ids": c.open_question_ids,
+              "reflection_ids": c.reflection_ids, **extra}
+    return MoveStep(Move.close, params), [*c.outcome_ids, *c.open_question_ids, *c.reflection_ids]
+
+
+# ---------------------------------------------------------------------------
+# modeling mode (T4)
+# ---------------------------------------------------------------------------
+
+
+def _model(p: PolicyInput) -> Decision:
+    """Each novice turn advances the walkthrough one step (`model_step`), whatever the novice says.
+    The rule logged is the row whose condition matched: P02 for a message with no case content (the
+    classifier labels "go on" off task), P16 for a question, P17 otherwise. A question is answered
+    from what has been shown so far, with the step (P16). A check request gets its result if the walkthrough has shown that check, else
+    "not available at this point" (the session converts the reply), with the step (P05). After the last
+    step comes the close (P17), and the novice's reply to it ends the session (P00)."""
+    s, f = p.state, p.facts
+    if s.phase == Phase.close and f.novice_replied:
+        return Decision(Rule.P00, [MoveStep(Move.end, {})], end=True)
+    if f.session_start:
+        items = [i.item_id for i in p.lesson.brief.released] + [i.item_id for i in p.lesson.stages[0].released_at_start]
+        return Decision(Rule.P01, [MoveStep(Move.brief, {"stage_id": s.stage_id, "item_ids": items,
+                                                         "walkthrough_steps": len(p.model_steps)})],
+                        release_ids=items, new_phase=Phase.reveal)
+    question = f.move_type == MoveType.question or bool(f.question_ids)
+    asked = {"question": question, "question_ids": f.question_ids} if question else {}
+    step = next_step(list(p.model_steps), s.released_ids)
+    if step is None:
+        move, ids = _close(p, **asked)
+        changes = {"release_ids": ids, "new_phase": Phase.close}
+    else:
+        move = MoveStep(Move.model_step, {"step": step.number, "of": len(p.model_steps), "stage_id": step.stage_id,
+                                          "ids": list(step.ids), **asked})
+        changes = {"release_ids": list(step.ids), "next_stage": step.stage_index > s.stage_index}
+    if f.requests:
+        return Decision(Rule.P05, [*_reply_moves(f.requests), move], release=f.requests, **changes)
+    if f.move_type == MoveType.off_task:  # "go on" carries no case content, so the classifier calls it off task
+        return Decision(Rule.P02, [move], **changes)
+    return Decision(Rule.P16 if question else Rule.P17, [move], **changes)

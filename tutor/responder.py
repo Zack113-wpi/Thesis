@@ -89,18 +89,19 @@ class Responder:
                 reason = f"responder failed ({kind}): " + "; ".join(result.problems)
                 break
             text = result.value.message.strip()
-            report = self.checker.check(text, state.revealed_stages, allowed)
+            report = self.checker.check(text, state.revealed_stages, allowed, state.released_ids)
             judge_ids: list[int] = []
             if self.use_judge:
                 report, judge_ids = self.checker.judge(report, state.revealed_stages, allowed,
-                                                       context={**log_ctx, "draft": kind})
+                                                       context={**log_ctx, "draft": kind},
+                                                       released=state.released_ids)
             attempts.append(Attempt(kind, text, report, result.call_ids[-1], judge_ids))
             if not report.blocked:
                 return Reply(text, kind, attempts)
             note = report.note()
             reason = f"{kind} draft blocked"
         text = templates.render(decision, data, state)
-        report = self.checker.check(text, state.revealed_stages, allowed)
+        report = self.checker.check(text, state.revealed_stages, allowed, state.released_ids)
         attempts.append(Attempt("template", text, report, -1, reason=reason or "regenerated draft blocked"))
         return Reply(text, "template", attempts)
 

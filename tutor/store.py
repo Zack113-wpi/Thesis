@@ -371,6 +371,10 @@ class TutorStore:
         self.conn.execute("INSERT INTO classifier_outputs VALUES (?, ?, ?, ?, ?)",
                           (session_id, turn, output_json, source, now_iso()))
 
+    def classifier_outputs(self, session_id: str) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM classifier_outputs WHERE session_id = ? ORDER BY turn", (session_id,)).fetchall()
+
     # -- novice records --------------------------------------------------------
 
     def add_record(self, *, session_id: str, learner_id: str, lesson_id: str, turn: int, stage_id: str,
@@ -497,6 +501,10 @@ class TutorStore:
             "INSERT INTO early_requests (session_id, turn, stage_id, request_record_id, check_query, check_id, "
             "available_in_stage, created_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (session_id, turn, stage_id, request_record_id, check_query, check_id, available_in_stage, now_iso()))
+
+    def handler_replies(self, session_id: str) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM handler_replies WHERE session_id = ? ORDER BY reply_id", (session_id,)).fetchall()
 
     def early_requests(self, session_id: str) -> list[sqlite3.Row]:
         return self.conn.execute(

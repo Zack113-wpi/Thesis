@@ -16,12 +16,17 @@ change, the reflection that ended the stage).
 
 `step(message, output)` takes a scripted classifier output (T2 tests); `step(message)` calls the
 classifier. A session started without an LLM client has no classifier, summarizer or responder, and
-its turns end at the gate context, as in T2. Assessment and modeling modes arrive with T4.
+its turns end at the gate context, as in T2.
+
+Modes (T4): coach, assessment (coaching off) and model (a walkthrough of the expert's investigation,
+see `tutor/modeling.py`). Assessment and modeling start at hint level 0 whatever the support says,
+since neither gives hints. In modeling mode a check the walkthrough has not shown yet gets "not
+available at this point" (logged as an early request), like a later stage's check in coach mode.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from capture.retrieval import CaptureReader
 from core.embeddings import Embedder
@@ -29,14 +34,22 @@ from core.llm import LLMClient
 from tutor.classifier import Classifier, ClassifyResult
 from tutor.config import TutorConfig
 from tutor.gate import GateContext, LessonData, build_context, hint_text, released_texts
-from tutor.handler import RequestHandler
+from tutor.handler import HandlerReply, RequestHandler
 from tutor.leak import LeakChecker
 from tutor.learner_merge import LearnerMerge, SessionEnded, held_requests
 from tutor.lesson import Lesson
 from tutor.memory import NO_SUMMARY
+from tutor.modeling import ModelStep, model_steps
 from tutor.policy import PolicyInput, decide
 from tutor.responder import Reply, Responder
-from tutor.schema import ChangeType, ClassifierOutput, LearnerState, Mode, Support
+from tutor.schema import (
+    ChangeType,
+    ClassifierOutput,
+    LearnerState,
+    Mode,
+    ReplyKind,
+    Support,
+)
 from tutor.store import TutorStore
 from tutor.summarizer import SessionSummarizer
 from tutor.turn import Decision, TurnFacts
@@ -92,6 +105,7 @@ class TutorSession:
         self.cfg = cfg
         self.merge = merge
         self.agents = agents
+        self.steps: list[ModelStep] = model_steps(data) if merge.state.mode == Mode.model else []
 
     @classmethod
     def start(cls, store: TutorStore, lesson: Lesson, reader: CaptureReader, cfg: TutorConfig,
@@ -102,11 +116,11 @@ class TutorSession:
         (fading across sessions, T7, will set it from the learner's history). With `llm`, the session
         has the classifier, summarizer and responder; the leak checker embeds with `leak_embedder`
         (default: `embedder`)."""
-        if mode != Mode.coach:
-            raise NotImplementedError("assessment and modeling modes arrive with T4")
         data = LessonData.load(lesson, reader)
         handler = RequestHandler(lesson, cfg, embedder)
         support = support or Support(start_hint_level=0, probes_before_hint=cfg.probes_before_hint)
+        if mode != Mode.coach:  # no hints in assessment or modeling
+            support = support.model_copy(update={"start_hint_level": 0})
         agents = Agents.build(llm, store, data, cfg, leak_embedder or embedder) if llm else None
         with store.transaction():
             merge = LearnerMerge.start(store, lesson, learner_id, mode, support)
@@ -141,9 +155,8 @@ class TutorSession:
                 allowed=[*self._shown(state), message])
             output, source = classification.output, "llm"
 
-        stage_index = self.state.stage_index
-        replies = [self.handler.match(c.check_query, stage_index) if c.change_type == ChangeType.check_request
-                   else None for c in output.changes]
+        replies = [self._match(c.check_query) if c.change_type == ChangeType.check_request else None
+                   for c in output.changes]
         with self.store.transaction():
             facts, msg_id = self.merge.apply_changes(output, message, replies, source)
             if classification is not None:
@@ -159,7 +172,7 @@ class TutorSession:
         ledger = self.merge.ledger
         p = PolicyInput(state=state, facts=facts, open_items=ledger.open_items(),
                         held=held_requests(self.store, state), records=self.store.records(state.session_id),
-                        lesson=self.lesson, handler=self.handler, cfg=self.cfg)
+                        lesson=self.lesson, handler=self.handler, cfg=self.cfg, model_steps=tuple(self.steps))
         decision = decide(p)
         self.store.add_decision(state.session_id, facts.turn, state.stage_id, state.phase.value,
                                 decision.rule.value, [m.as_dict() for m in decision.moves], decision.inputs)
@@ -203,6 +216,17 @@ class TutorSession:
         return TurnResult(facts.turn, decision, facts, context, reply, classification, summary_version)
 
     # -- helpers -----------------------------------------------------------------
+
+    def _match(self, query: str) -> HandlerReply:
+        """The handler's reply. Modeling mode matches every stage's checks, and a check the walkthrough
+        has not shown yet is "not available at this point"."""
+        state = self.state
+        if state.mode != Mode.model:
+            return self.handler.match(query, state.stage_index)
+        reply = self.handler.match(query, len(self.lesson.stages) - 1)
+        if reply.kind == ReplyKind.result and reply.check_ids[0] not in state.released_ids:
+            return replace(reply, kind=ReplyKind.not_available)
+        return reply
 
     def _shown(self, state: LearnerState) -> list[str]:
         """What the novice has said or been shown: every message so far, the released items and check

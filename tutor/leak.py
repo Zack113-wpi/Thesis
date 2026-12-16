@@ -1,6 +1,8 @@
 """Leak checker (code, plus an optional cheap-LLM judge).
 
 PLAN §6: runs before each stage's reveal on every responder draft and every classifier text field.
+In modeling mode the walkthrough shows held-back records step by step (Q14); a record already shown
+stops being a target.
 
 - The text is split into sentences. Each sentence is compared with
   - the lesson's key terms (whole words or phrases, ignoring case), and
@@ -127,11 +129,16 @@ class LeakChecker:
 
     # -- checks ------------------------------------------------------------------
 
-    def check(self, text: str, revealed_stages: Iterable[str], allowed: list[str]) -> LeakReport:
-        return self.check_many([text], revealed_stages, allowed)[0]
+    def check(self, text: str, revealed_stages: Iterable[str], allowed: list[str],
+              released: Iterable[str] = ()) -> LeakReport:
+        return self.check_many([text], revealed_stages, allowed, released)[0]
 
-    def check_many(self, texts: list[str], revealed_stages: Iterable[str], allowed: list[str]) -> list[LeakReport]:
+    def check_many(self, texts: list[str], revealed_stages: Iterable[str], allowed: list[str],
+                   released: Iterable[str] = ()) -> list[LeakReport]:
+        """`revealed_stages`: stages whose held-back records are all shown (coach and assessment reveals).
+        `released`: record IDs shown one by one (modeling mode's steps, Q14); they stop being targets too."""
         revealed = set(revealed_stages)
+        shown = set(released)
         reports = [LeakReport(t) for t in texts]
         allowed_joined = "\n".join(allowed)
         for report in reports:
@@ -144,7 +151,7 @@ class LeakChecker:
                             report.exempt.append(_exempt(hit, _line_around(allowed_joined, m.start())))
                         else:
                             report.hits.append(hit)
-        active = [i for i, t in enumerate(self.targets) if t.stage_id not in revealed]
+        active = [i for i, t in enumerate(self.targets) if t.stage_id not in revealed and t.record_id not in shown]
         if self.embedder is None or not active:
             return reports
 
@@ -179,13 +186,14 @@ class LeakChecker:
         return reports
 
     def judge(self, report: LeakReport, revealed_stages: Iterable[str], allowed: list[str],
-              context: dict | None = None) -> tuple[LeakReport, list[int]]:
+              context: dict | None = None, released: Iterable[str] = ()) -> tuple[LeakReport, list[int]]:
         """Second opinion from a cheap LLM, for a draft the code check passed. An LLM failure leaves the
         report as it is (the code check stands)."""
         if self.judge_llm is None or report.blocked:
             return report, []
-        revealed = set(revealed_stages)
-        held = list(dict.fromkeys(t.text for t in self.targets if t.stage_id not in revealed))
+        revealed, shown = set(revealed_stages), set(released)
+        held = list(dict.fromkeys(t.text for t in self.targets
+                                  if t.stage_id not in revealed and t.record_id not in shown))
         if not held:
             return report, []
         result = self.judge_llm.call(

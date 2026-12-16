@@ -7,7 +7,8 @@ Always in the context:
 - the hint text for the current level (1-3).
 
 Only for a `reveal`: that stage's held-back records, the expert's check sequence next to the
-novice's, and the novice's full frame history. The frame history also goes in for
+novice's, and the novice's full frame history. Modeling mode's `model_step` shows its step's records
+(Q14); assessment mode's combined reveal is one `reveal` move per stage. The frame history also goes in for
 `reflect_prompt` (spec, memory view). After a reveal the stage's held-back records count as
 released, so later turns show them in the released list.
 
@@ -29,6 +30,7 @@ from tutor.schema import (
     HINT_MAX_BEFORE_REVEAL,
     LearnerState,
     LedgerItem,
+    Mode,
     Move,
     NoviceRecord,
 )
@@ -138,7 +140,12 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
             lines.append("Checks the novice can ask for (names only): " + "; ".join(p["menu"]))
         if p.get("new_checks"):
             lines.append("New checks the novice can now ask for (names only): " + "; ".join(p["new_checks"]))
-        lines.append("Then ask for the problem, an explanation and a first check.")
+        if "walkthrough_steps" in p:
+            lines.append(f"Then say you will walk them through how the expert investigated, in "
+                         f"{p['walkthrough_steps']} steps: they send any message to go on, and can ask questions "
+                         "along the way.")
+        else:
+            lines.append("Then ask for the problem, an explanation and a first check.")
         body = "\n".join(lines)
     elif m == Move.prompt_frame:
         body = "Ask the novice for what is missing from their frame: " + ", ".join(p["missing"]) + "."
@@ -171,9 +178,11 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
         recs = [d.records[r] for r in p["record_ids"]]
         before, after = expert_sequence(d, stage)
         novice = [d.checks[c].name for c in state.stage_checks[stage.stage_id]]
-        lines = ["Reveal what the expert did at this point, with source and confidence. Do not call it the "
-                 "correct answer: say what the expert did and how well it is supported.",
-                 "Expert's records for this stage:"]
+        intro = ("Reveal what the expert did at this point, with source and confidence. Do not call it the "
+                 "correct answer: say what the expert did and how well it is supported.")
+        if "part" in p:
+            intro = f"Part {p['part']} of {p['parts']} of the combined reveal. " + intro
+        lines = [intro, "Expert's records for this stage:"]
         lines += [f"- {_record(r)}" for r in recs]
         lines.append("Expert's checks in this stretch: " + ("; ".join(before) or "(none)"))
         if after:
@@ -186,18 +195,50 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
                 "differently.")
     elif m == Move.close:
         ids = [*p["outcome_ids"], *p["open_question_ids"], *p["reflection_ids"]]
-        lines = ["Close the case: the outcome, open questions and the expert's retrospective. Then ask the "
-                 "novice for a short summary of how the problem changed."]
+        lines = [("Close the case: the outcome, open questions and the expert's retrospective. Then ask the "
+                  "novice for a short summary of how the problem changed.")]
         lines += [f"- {_record(d.records[r])}" for r in ids]
-        body = "\n".join(lines)
+        body = _with_question(p, records, "\n".join(lines))
         shown = ids
+    elif m == Move.model_step:
+        lines = [(f"Walkthrough step {p['step']} of {p['of']}: tell the novice what the expert did next, in this "
+                  "order: what they checked and found, what they thought, and what they did, with source and "
+                  "confidence. Annotate the reasoning only with what these records say (the expert's hypotheses, "
+                  "cues and turning point); do not add reasons they don't give, and don't ask the novice to "
+                  "solve anything. End by inviting a question or a message to go on."),
+                 "This step's records:"]
+        lines += [f"- {_released_line(d, i)}" for i in p["ids"]]
+        body = _with_question(p, records, "\n".join(lines))
+        shown = [i for i in p["ids"] if i in d.records]
+    elif m == Move.ack:
+        body = ("Acknowledge the novice's message in a few words. This is an assessment: no coaching, so no "
+                "hints, no probing questions, no comments on their reasoning and no answers.")
+        if p["declined"]:
+            body += " They asked for help, an answer or information: say that isn't available in the assessment."
+        if p["held_requests"]:
+            body += (" They asked for: " + "; ".join(f'"{h["query"]}"' for h in p["held_requests"])
+                     + ". Say the result comes once they have committed to a view.")
+        body += (" Then say you are waiting for them to commit to a view: what the problem is and what explains it."
+                 if p["expecting"] == "commitment" else " Then say they can ask for any check they want.")
     elif m == Move.end:
         body = "Thank the novice. The session is over."
     elif m == Move.redirect:
         body = "Briefly bring the novice back to the case."
-    else:  # model_step and ack arrive with T4
-        raise ValueError(f"the gate has no rendering for move {m.value} yet")
+    else:
+        raise ValueError(f"the gate has no rendering for move {m.value}")
     return f"### {m.value}\n{body}", shown
+
+
+def _with_question(p: dict, records: list[NoviceRecord], body: str) -> str:
+    """Modeling mode: a question is answered from what the novice has been shown, before the step."""
+    if not p.get("question"):
+        return body
+    qs = [r.content for r in records if r.record_id in p.get("question_ids", [])]
+    ask = ("First answer the novice's question, using only the items and records in 'Released so far'. If the "
+           "answer isn't there, say the walkthrough hasn't reached it yet or the case doesn't record it.")
+    if qs:
+        ask += " Their question: " + " / ".join(f'"{q}"' for q in qs)
+    return ask + "\nThen:\n" + body
 
 
 # ---------------------------------------------------------------------------
@@ -223,11 +264,20 @@ def hint_text(data: LessonData, state: LearnerState) -> str | None:
 # ---------------------------------------------------------------------------
 
 
+_MODE_NOTE = {
+    Mode.model: ("Modeling: you are walking a new learner through the expert's investigation of this case. "
+                 "Show and explain what the moves give you; the learner is not asked to solve the case."),
+    Mode.assessment: ("Assessment: coaching is off. Give data and check results as written, ask the prompts in "
+                      "the moves, and nothing else: no hints, no probing, no feedback."),
+}
+
+
 def build_context(decision: Decision, state: LearnerState, data: LessonData, open_items: list[LedgerItem],
                   records: list[NoviceRecord], turns: list, raw_turns_in_memory: int,
                   summary: str = memory.NO_SUMMARY) -> GateContext:
     """`state` is the learner state after the decision was applied."""
-    parts = ["## Moves"]
+    parts = ["## Mode", _MODE_NOTE[state.mode]] if state.mode in _MODE_NOTE else []
+    parts.append("## Moves")
     shown: list[str] = []
     for step in decision.moves:
         text, ids = _move(data, step, state, records)

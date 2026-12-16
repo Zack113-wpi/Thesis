@@ -69,7 +69,9 @@ class Decision:
     trigger_seen: bool = False
     reset_unproductive: bool = False
     deflect_question_ids: list[str] = field(default_factory=list)
-    reveal: bool = False
+    reveal: bool = False  # coach: score this stage's turning point and reveal it
+    score_stage: bool = False  # assessment: score this stage's turning point at its end (revealed later)
+    reveal_stage_ids: list[str] = field(default_factory=list)  # assessment: the combined reveal
     next_stage: bool = False
     close: bool = False
     end: bool = False

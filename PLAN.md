@@ -12,7 +12,9 @@ Progress:
 - **T1 done:** 269 offline tests and 6 live tests pass. Report: `reports/t1_2026-12-11.md`. The mock lesson `data/lessons/pump_low_flow_mock.json` is waiting for your review (`reviewed: false`).
 - **T2 done:** 357 offline tests, 88 of them new. T2 has no LLM calls, so it adds no live tests. Report: `reports/t2_2026-12-15.md`. Q8–Q15 defaults confirmed 2026-12-15.
 - **T3 done:** 395 offline tests, 38 of them new, plus 1 new live test (run twice). Report: `reports/t3_2026-12-16.md`; live transcript: `reports/t3_2026-12-16_live.md`.
-- Waiting for the go-ahead on T4, and answers to Q23–Q24 (§9: the handler and leak thresholds don't fit real embeddings). Q22 can wait until T5's measurements. Q20 and Q21 can wait until T6.
+- Q23 and Q24 decided 2026-12-16 as recommended (option a): `request_match_threshold` 0.50, `leak_threshold` 0.70.
+- **T4 done:** 420 offline tests, 25 of them new, plus live runs of each mode through `tutor run`. Report: `reports/t4_2026-12-16.md`; live transcripts: `reports/t4_2026-12-16_live.md`.
+- Waiting for the go-ahead on T5. Q22 can wait until T5's measurements. Q20 and Q21 can wait until T6. Q25 (new, a novice stuck in assessment mode) can wait until T7.
 Deadline: 2027-05-01.
 
 ---
@@ -80,6 +82,8 @@ tutor/
   templates.py          the responder's fallback replies, one per move (T3)
   embed_cache.py        embedding cache in tutor.db (T3)
   runtime.py            builds the tutor from config: store, retrieval reader, LLM client, cached embedder (T3)
+  modeling.py           modeling mode's walkthrough plan: the expert's records cut into steps (T4)
+  views.py              read-only text views for `tutor state` and `tutor trace` (T4)
   sequencer.py  session.py (turn loop)  sim.py (simulated novices)  cli.py
 prompts/capture/*.md  prompts/tutor/*.md
 prompts/harness/*.md    the C6 harness's passage selector (measuring instrument, not an agent)
@@ -93,7 +97,8 @@ reports/                harness and simulation reports (committed)
 scripts/                demo runners behind the reports
 tests/                  unit tests; fakes.py (FakeLLM, FakeEmbedder); case_fixture.py (restores a `capture export`);
                         tutor_fixture.py (T1 fixture case, scripted classifier outputs, stub embedder); live tests marked;
-                        test_live_tutor.py (T3: five scripted messages through the real agents)
+                        test_live_tutor.py (T3: five scripted messages through the real agents);
+                        test_tutor_modes.py, test_tutor_cli.py (T4: the modes; scripted-stdin CLI runs)
 ```
 
 ---
@@ -346,7 +351,7 @@ This formalizes the spec's rules. The order and the phase conditions are my read
 
   | Parameter | Start value |
   | --- | --- |
-  | `request_match_threshold` | 0.80 |
+  | `request_match_threshold` | 0.50 (Q23; was 0.80) |
   | `menu_margin` | 0.05 |
   | `menu_max_items` | 3 (added at T2) |
   | `probes_before_hint` | 2 |
@@ -355,7 +360,7 @@ This formalizes the spec's rules. The order and the phase conditions are my read
   | `summarize_every_n_turns` | 4 |
   | `summary_max_words` | 250 (added at T3; "150 to 250 words", only the upper end enforced) |
   | `raw_turns_in_memory` | 3 |
-  | `leak_threshold` | 0.85 |
+  | `leak_threshold` | 0.70 (Q24; was 0.85) |
   | `fading_window_sessions` | 2 |
   | `sim_max_turns` | 40 |
   | `leak_llm_judge` | false |
@@ -622,7 +627,7 @@ Options:
 
 Recommendation: decide with T5's data. The "anchors on the first hypothesis" and "passive" personas will show whether this happens. Until then the code follows the spec (a).
 
-**Q23 (raised at T3). The request handler's threshold (`request_match_threshold` 0.80) is far above real embedding scores. Open.**
+**Q23 (raised at T3). The request handler's threshold (`request_match_threshold` 0.80) is far above real embedding scores. Decided 2026-12-16: (a), 0.50; recalibrate in T5.**
 
 With `text-embedding-3-small`, requests that should match score 0.36–0.93 against the right check, and requests for checks the case doesn't have score 0.36–0.47 (8 and 6 probe queries, `reports/t3_2026-12-16.md`). At 0.80, 3 of the 8 match; at 0.50, 7 of the 8 (one as a menu) and no false match, with a thin margin. In the live run "What was the plant doing that night?" (0.36) got "not recorded" although the case has "Plant operating conditions".
 
@@ -633,7 +638,7 @@ Options:
 
 Recommendation: (a), then look again after T5.
 
-**Q24 (raised at T3). The leak checker's threshold (`leak_threshold` 0.85) catches only near-copies. Open.**
+**Q24 (raised at T3). The leak checker's threshold (`leak_threshold` 0.85) catches only near-copies. Decided 2026-12-16: (a), 0.70, judge off; T5 measures false blocks.**
 
 Near-copies of held-back records score 0.96–1.00; paraphrased leaks 0.66–0.81, and harmless tutor sentences not already exempt up to 0.57. Key terms catch most paraphrases, but not "Have you thought about whether the vibration follows the discharge valve?" (0.71) or "What if the pump is running far below its design flow?" (0.66).
 
@@ -643,6 +648,17 @@ Options:
 - **(c) Keep 0.85** and decide in T5.
 
 Recommendation: (a), with the judge off until T5 shows whether paraphrased leaks happen.
+
+**Q25 (raised at T4). A novice stuck in assessment mode. Open; decide by T7.**
+
+Assessment gives no hints, so a novice who never asks for the trigger check stays in the investigate phase until they `/quit`. The session stays open, with no turning-point outcome.
+
+Options:
+- **(a) Leave it.** A quit session is an incomplete assessment, and the analysis counts it as missed.
+- **(b) A per-stage turn cap** in config, for example 12. When the cap is reached, the stage ends as `missed` and the next stage, or the combined reveal, follows. This is a new row in assessment mode's handling.
+- **(c) A `/giveup` command** in `tutor run` that does the same on request.
+
+Recommendation: (b).
 
 The original questions, kept for the record:
 
@@ -833,7 +849,7 @@ Added while building T2:
   - Statuses come from retrieval for released items as well as for checks.
   - The `close` move shows the closing records.
 - **Support:** each session has a starting hint level and a `probes_before_hint` count. Both default to the config values; fading (T7) will set them from the learner's history.
-- **Modes:** T2 builds coach mode. Assessment and modeling come with T4, as the plan has them.
+- **Modes:** T2 builds coach mode. Assessment and modeling came with T4 (below).
 - **Tutor replies** are stored from T3, when the responder exists. Until then, the memory view's raw turns hold the novice's messages only.
 
 Added while building T3:
@@ -869,3 +885,45 @@ Added while building T3:
 - **Transactions:** LLM and embedding calls run outside the turn's transaction, because their logging commits. The embedding cache refuses to write inside an open transaction.
 - **Gate:** `released_texts`, `hint_text` and `expert_sequence` are now public, for the leak checker and the templates. The context it builds is unchanged.
 - **Sessions** started without an LLM client work exactly as in T2: scripted classifier outputs, no replies.
+
+Added while building T4:
+- **Mode rows.** Assessment and modeling run the coach table, first match wins, and log the ID of the row that matched. Each mode maps the row to its own action, and no rule IDs were added.
+  - **Assessment:**
+    - P04 still holds the request (Q11), but replies with `ack`.
+    - P06, P13–P17 → `ack`, with no state change (no hint, no deflection).
+    - P12 → `ack`, phase → investigate.
+    - P07 scores the turning point at the end of the stage and moves to the next stage's `brief`. After the last stage, one turn gives a `reveal` per stage plus the `close`.
+  - **Modeling:** every turn advances one `model_step`: P02 for "go on" (the classifier labels it off task), P16 for a question (answered from what has been shown), P05 for check requests, P17 otherwise. After the last step comes the close, then P00.
+- **Hint level:** both modes start at hint level 0, whatever the support says.
+- **Assessment scoring:** the `tp_outcomes` row is written when the stage ends (`reveal_turn` = that turn). `revealed_stages` is set once, at the combined reveal.
+- **Modeling plan** (`tutor/modeling.py`): the lesson's records in timeline order, without the brief and the closing.
+  - A step ends after an action, decision, cue or turning point. The mock case has 8 steps.
+  - A step belongs to the stage whose stretch holds its first record.
+  - The position is the first step not fully in `released_ids`, so there is no new state field.
+- **Modeling check requests:** a check a step has shown gets its result. One not yet shown gets "not available at this point", logged in `early_requests`. A step that shows a check closes pending requests for it in the ledger.
+- **Leak checker:** takes the released IDs as well. A held-back record already shown by a step stops being a target.
+- **Gate:**
+  - a Mode section at the top of the context in assessment and modeling;
+  - `model_step` shows the step's records, with an instruction to annotate only with what they say;
+  - `ack` tells the responder not to coach;
+  - the combined reveal labels its parts.
+
+  The responder prompt says to follow the Mode section, and to refer to people as the records do, without guessing gender.
+- **CLI:**
+  - `tutor run` refuses unreviewed lessons without `--allow-unreviewed`, and always refuses lessons that fail their structural checks.
+  - On `ClassifierFailed` it asks the novice to send the message again.
+  - `/quit` and the end of input leave the session open.
+  - At the end it prints the session's LLM cost.
+  - `tutor state` prints the learner state, memory view, ledger, records and turning-point outcomes.
+  - `tutor trace` prints per turn:
+    - the classifier output;
+    - the records and merge log;
+    - merge's and the decision's state changes;
+    - the handler's replies;
+    - the rule and moves;
+    - the summary;
+    - the gate context's size;
+    - the leak checks;
+    - the reply.
+
+    `--turn` limits it to one turn; `--context` adds the full gate context.

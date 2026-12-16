@@ -10,9 +10,11 @@ tutor_db: data/db/tutor.db
 lessons_dir: data/lessons
 
 # Request handler: a check query that matches no name or alias exactly is matched by embedding.
-# A check matches when its similarity is at least request_match_threshold. If other checks are
+# A check matches when its similarity is at least request_match_threshold. Q23 (2026-12-16): 0.50,
+# from probes with text-embedding-3-small (matches scored 0.50-0.93, unrecorded checks up to 0.47);
+# recalibrate in T5. If other checks are
 # within menu_margin of the best one, the novice gets a menu of at most menu_max_items names.
-request_match_threshold: 0.80
+request_match_threshold: 0.50
 menu_margin: 0.05
 menu_max_items: 3
 
@@ -36,7 +38,9 @@ summary_max_words: 250
 # Leak checker. A draft sentence (or a classifier content field) whose embedding similarity with a
 # held-back record of a stage not yet revealed is at least leak_threshold is a hit, as is any key
 # term. A hit doesn't count if the sentence is that close to something the novice already said or
-# was shown, or the term is already there.
-leak_threshold: 0.85
+# was shown, or the term is already there. Q24 (2026-12-16): 0.70, from probes with
+# text-embedding-3-small (paraphrased leaks 0.66-0.81, harmless sentences up to 0.57); T5 measures
+# false blocks.
+leak_threshold: 0.70
 # Optional second opinion from a cheap LLM (tutor.leak_judge in models.yaml), after the code check passes.
 leak_llm_judge: false

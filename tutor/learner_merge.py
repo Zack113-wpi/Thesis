@@ -100,6 +100,7 @@ class LearnerMerge:
         self.lesson = lesson
         self.state = state
         self.ledger = Ledger(store, state.session_id)
+        self._check_ids = {c.check_id for st in lesson.stages for c in st.requestable_checks}
 
     # -- session start -------------------------------------------------------------
 
@@ -330,11 +331,19 @@ class LearnerMerge:
             self.ledger.question_deflected(qid, rec.content if rec else message or "(question)", s.stage_id, s.turn)
 
         if decision.reveal:
-            self._reveal(cause)
+            self._score(cause)
+            self._mark_revealed([s.stage_id], cause)
+        elif decision.score_stage:
+            self._score(cause)
+        if decision.reveal_stage_ids:
+            self._mark_revealed(decision.reveal_stage_ids, cause)
         if decision.new_hint_level is not None:
             self._set_key("hint_level", s.stage_id, decision.new_hint_level, cause)
         if decision.release_ids:
             self._append("released_ids", decision.release_ids, cause)
+            # a check result shown by a modeling step closes the novice's pending requests for it
+            for check_id in (i for i in decision.release_ids if i in self._check_ids):
+                self.ledger.result_released(check_id, s.turn)
         if decision.next_stage:
             self._next_stage(cause)
         if decision.new_phase is not None:
@@ -386,15 +395,20 @@ class LearnerMerge:
         rows = [t for t in self.store.turns(self.state.session_id) if t["role"] == "novice"]
         return rows[-1]["message_id"]
 
-    def _reveal(self, cause: str) -> None:
+    def _score(self, cause: str) -> None:
+        """The current stage's turning-point outcome. Coach mode scores at the reveal; assessment mode at
+        the end of the stage, when survival passes (the row's reveal_turn is then that turn)."""
         s, stage = self.state, self.stage
         outcome = tp_outcome(s.reframe_turn.get(s.stage_id), s.reframe_hint_level.get(s.stage_id))
         self.store.add_tp_outcome(s.session_id, s.stage_id, stage.turning_point_record_id, outcome.value,
                                   s.reframe_turn.get(s.stage_id, -1), s.reframe_hint_level.get(s.stage_id, -1),
                                   s.hint_level[s.stage_id], s.turn)
         self._set_key("tp_outcomes", s.stage_id, outcome, cause)
-        self._append("revealed_stages", [s.stage_id], cause)
-        self.ledger.stage_revealed(s.stage_id, s.turn)
+
+    def _mark_revealed(self, stage_ids: list[str], cause: str) -> None:
+        self._append("revealed_stages", stage_ids, cause)
+        for stage_id in stage_ids:
+            self.ledger.stage_revealed(stage_id, self.state.turn)
 
     def _next_stage(self, cause: str) -> None:
         index = self.state.stage_index + 1

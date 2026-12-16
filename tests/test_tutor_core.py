@@ -490,7 +490,8 @@ def test_embedding_match_menu_and_threshold(lesson, cfg):
         "oil analysis": {"s1-bearing-temperature": 0.6},
         "how does the valve affect it": {"s2-valve": 0.9},
     })
-    handler = RequestHandler(lesson, cfg, emb)
+    # the threshold logic, tested at 0.80 (the stub's similarities are scripted around it)
+    handler = RequestHandler(lesson, cfg.model_copy(update={"request_match_threshold": 0.80}), emb)
     r = handler.match("is it shaking at bearing frequencies", 0)
     assert (r.kind, r.check_ids, r.matched_by) == (ReplyKind.result, ("s1-spectrum",), "embedding")
     r = handler.match("tell me about the vibration", 0)
@@ -852,6 +853,8 @@ def _sweep_moves(data: LessonData, k: int) -> list[MoveStep]:
         MoveStep(Move.reflect_prompt, {"stage_id": stage.stage_id}),
         MoveStep(Move.redirect, {}),
         MoveStep(Move.end, {}),
+        MoveStep(Move.ack, {"expecting": "commitment", "declined": True, "held_requests": replies}),
+        MoveStep(Move.ack, {"expecting": "checks", "declined": False, "held_requests": []}),
     ]
     trigger = next(c for c in stage.requestable_checks if c.is_trigger)
     for level in (1, 2, 3):
@@ -888,7 +891,7 @@ def test_gate_sweep_every_non_reveal_move_in_every_phase(start, reader, lesson):
                     _assert_clean(ctx.text, data, k, revealed_through,
                                   f"stage {stage.stage_id} · {phase.value} · level {level} · {step.move.value}")
                     covered.add(step.move)
-    assert covered == set(Move) - {Move.reveal, Move.close, Move.model_step, Move.ack}
+    assert covered == set(Move) - {Move.reveal, Move.close, Move.model_step}  # model_step: test_tutor_modes
 
 
 def test_gate_over_scripted_sessions(start, store, lesson, reader, cfg):
