@@ -28,7 +28,10 @@ agents:
   capture.turning_point_detector: strong
   capture.question_writer: strong
   capture.case_linker: strong
-  tutor.lesson_compiler: strong
+  # Lesson compiler (T6): neutral texts and check names; key terms; one call per stage (rubric, hints)
+  tutor.lesson_compiler_texts: strong
+  tutor.lesson_compiler_terms: strong
+  tutor.lesson_compiler_stage: strong
   tutor.frame_classifier: strong        # its output drives the turning-point outcome metric
   tutor.session_summarizer: cheap
   tutor.responder: cheap

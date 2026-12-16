@@ -60,3 +60,15 @@ assessment_turns_per_stage: 12
 # there, left open), and how many sessions each persona runs.
 sim_max_turns: 40
 sim_runs_per_persona: 5
+
+# Lesson compiler (T6): `tutor compile --case <case_id>`. The LLM drafts are held to these counts
+# (one retry, then the compile stops and writes nothing).
+compiler:
+  # Aliases per check: the request handler matches a query to names and aliases exactly first, so
+  # a check needs the ways a novice would ask for it (the mock lesson has 4-7).
+  check_aliases_min: 3
+  check_aliases_max: 8
+  # Acceptable alternative frames per stage rubric (the mock lesson has 2).
+  alternative_frames_max: 3
+  # Key terms for the whole lesson (the mock lesson has 11).
+  key_terms_max: 20

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from capture.merge import embedding_text
 from capture.store import CaptureStore
-from core.embeddings import Embedder
+from core.embeddings import Embedder, HashingEmbedder
 
 PUMP_RUN3 = Path(__file__).resolve().parent.parent / "data" / "cases" / "pump_low_flow" / "captured_run3.json"
 
@@ -70,3 +70,11 @@ def load_export(store: CaptureStore, data: dict | Path, embedder: Embedder) -> N
 
 def _number(identifier: str) -> int:
     return int(identifier[1:])
+
+
+def c6_database(path: Path) -> Path:
+    """A capture.db at `path` holding the C6 case (pump-p101) restored from its export."""
+    store = CaptureStore.open(path)
+    load_export(store, PUMP_RUN3, HashingEmbedder())
+    store.conn.close()
+    return path

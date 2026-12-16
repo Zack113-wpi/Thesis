@@ -19,8 +19,17 @@ the tutor's only way into capture data.
 | `released_too_early` | a record held back in stage k is the source of a brief item, or of an item or check of stage k or earlier |
 | `tags_mismatch` | a released item's source, confidence or status, or a check's source or confidence, differs from its record's current value |
 | `stage_order` | stages are not in the timeline order of their turning points |
+| `unassigned_record` | a record of the case is neither used by the lesson (released, requestable, held back, rubric or closing) nor in `excluded` (spec; Q29) |
+| `excluded_used` | a record in `excluded` is also used by the lesson |
+| `trigger_position` | Q30: a stage whose turning point's own trigger is unknown has a rubric trigger that does not lie between the previous turning point and its own |
 
-The first three are the checks T1 names. The others are cheap consistency checks on the same data.
+The first three are the checks T1 names. `unassigned_record` is the spec's compiler check ("every
+case record is released, requestable, held back, or explicitly excluded with a reason"). The others
+are cheap consistency checks on the same data.
+
+Q30 (2026-12-16): when a turning point's own trigger is `unknown`, the rubric's trigger may be a
+`cue`, `observation` or `evidence` record before the turning point, and the trigger check need not be
+linked to it. `wrong_type` and `trigger_mismatch` relax only for such stages.
 """
 
 from __future__ import annotations
@@ -71,7 +80,9 @@ class ReleasedItem(_Strict):
 
 
 class RequestableCheck(_Strict):
-    """A check the novice can ask for by name or alias. `result_text` is neutral data."""
+    """A check the novice can ask for by name or alias. `result_text` is neutral data. Its source and
+    confidence are those of `source_record_id`; `more_source_record_ids` are the other records its
+    result draws on (an action's other observations, Q29)."""
 
     check_id: Text
     name: Text
@@ -81,6 +92,11 @@ class RequestableCheck(_Strict):
     confidence: Confidence
     source_record_id: Text
     is_trigger: bool
+    more_source_record_ids: list[Text] = Field(default_factory=list)
+
+    @property
+    def source_record_ids(self) -> list[str]:
+        return [self.source_record_id, *self.more_source_record_ids]
 
 
 class Rubric(_Strict):
@@ -128,6 +144,13 @@ class Closing(_Strict):
     reflection_ids: list[Text]
 
 
+class Excluded(_Strict):
+    """A case record the lesson leaves out, and why (Q29)."""
+
+    record_id: Text
+    reason: Text
+
+
 class Lesson(_Strict):
     lesson_id: Text
     case_id: Text
@@ -137,6 +160,7 @@ class Lesson(_Strict):
     brief: Brief
     stages: list[Stage] = Field(min_length=1)  # one per turning point, in order
     closing: Closing
+    excluded: list[Excluded] = Field(default_factory=list)  # Q29: records left out, with a reason
 
     def novice_text_before_reveal(self) -> Iterator[tuple[str, str]]:
         """(where, text) for everything the novice can see before a stage's reveal."""
@@ -159,8 +183,29 @@ class Lesson(_Strict):
         for stage in self.stages:
             ids |= {stage.turning_point_record_id, stage.rubric.trigger_record_id, *stage.held_back_record_ids}
             ids |= {item.source_record_id for item in stage.released_at_start}
-            ids |= {check.source_record_id for check in stage.requestable_checks}
+            ids |= {rid for check in stage.requestable_checks for rid in check.source_record_ids}
         return ids | {*self.closing.outcome_ids, *self.closing.open_question_ids, *self.closing.reflection_ids}
+
+    def placements(self) -> dict[str, tuple[str, int | None]]:
+        """Where each record goes: (kind, stage index) with kind `brief`, `start`, `check`, `held`,
+        `closing` or `excluded`; the stage index is None for brief, closing and excluded. A record
+        used twice keeps its first place (`check_lesson` reports such lessons)."""
+        out: dict[str, tuple[str, int | None]] = {}
+        for item in self.brief.released:
+            out.setdefault(item.source_record_id, ("brief", None))
+        for k, stage in enumerate(self.stages):
+            for item in stage.released_at_start:
+                out.setdefault(item.source_record_id, ("start", k))
+            for check in stage.requestable_checks:
+                for rid in check.source_record_ids:
+                    out.setdefault(rid, ("check", k))
+            for rid in stage.held_back_record_ids:
+                out.setdefault(rid, ("held", k))
+        for rid in (*self.closing.outcome_ids, *self.closing.open_question_ids, *self.closing.reflection_ids):
+            out.setdefault(rid, ("closing", None))
+        for e in self.excluded:
+            out.setdefault(e.record_id, ("excluded", None))
+        return out
 
 
 def load_lesson(path: str | Path) -> Lesson:
@@ -173,7 +218,10 @@ def load_lesson(path: str | Path) -> Lesson:
 
 
 def save_lesson(lesson: Lesson, path: str | Path) -> None:
-    text = json.dumps(lesson.model_dump(mode="json", by_alias=True), indent=2, ensure_ascii=False)
+    """Write the lesson as JSON. Fields left at their default (an empty `excluded` or
+    `more_source_record_ids`, added at T6) are omitted, so earlier lessons keep their shape."""
+    text = json.dumps(lesson.model_dump(mode="json", by_alias=True, exclude_defaults=True), indent=2,
+                      ensure_ascii=False)
     Path(path).write_text(text + "\n", encoding="utf-8")
 
 
@@ -223,6 +271,7 @@ def check_lesson(lesson: Lesson, reader: CaptureReader) -> list[Problem]:
     problems += _held_back(lesson)
     problems += _tags(lesson, records)
     problems += _stage_order(lesson, records)
+    problems += _coverage(lesson, records)
     return problems
 
 
@@ -264,12 +313,15 @@ def _references(lesson: Lesson) -> Iterator[tuple[str, str]]:
         for item in stage.released_at_start:
             yield f"{at} · item {item.item_id}", item.source_record_id
         for check in stage.requestable_checks:
-            yield f"{at} · check {check.check_id}", check.source_record_id
+            for record_id in check.source_record_ids:
+                yield f"{at} · check {check.check_id}", record_id
         for record_id in stage.held_back_record_ids:
             yield f"{at} · held back", record_id
     for name in ("outcome_ids", "open_question_ids", "reflection_ids"):
         for record_id in getattr(lesson.closing, name):
             yield f"closing · {name}", record_id
+    for ex in lesson.excluded:
+        yield "excluded", ex.record_id
 
 
 def _unknown_records(lesson: Lesson, records: dict[str, RecordView], reader: CaptureReader) -> list[Problem]:
@@ -287,19 +339,30 @@ def _unknown_records(lesson: Lesson, records: dict[str, RecordView], reader: Cap
     return out
 
 
+# Q30: the rubric trigger of a turning point whose own trigger is unknown may be one of these.
+UNKNOWN_TRIGGER_TYPES = (ItemType.cue, ItemType.observation, ItemType.evidence)
+
+
+def _trigger_unknown(stage: Stage, records: dict[str, RecordView]) -> bool:
+    tp = records.get(stage.turning_point_record_id)
+    return tp is not None and tp.item_type == ItemType.turning_point and tp.trigger == UNKNOWN
+
+
 def _types(lesson: Lesson, records: dict[str, RecordView]) -> list[Problem]:
-    expected: list[tuple[str, str, ItemType]] = []
+    expected: list[tuple[str, str, tuple[ItemType, ...]]] = []
     for stage in lesson.stages:
         expected.append((f"stage {stage.stage_id} · turning point", stage.turning_point_record_id,
-                         ItemType.turning_point))
-        expected.append((f"stage {stage.stage_id} · rubric trigger", stage.rubric.trigger_record_id, ItemType.cue))
+                         (ItemType.turning_point,)))
+        trigger_types = UNKNOWN_TRIGGER_TYPES if _trigger_unknown(stage, records) else (ItemType.cue,)
+        expected.append((f"stage {stage.stage_id} · rubric trigger", stage.rubric.trigger_record_id, trigger_types))
     for name, item_type in (("outcome_ids", ItemType.outcome), ("open_question_ids", ItemType.open_question),
                             ("reflection_ids", ItemType.reflection)):
-        expected += [(f"closing · {name}", record_id, item_type) for record_id in getattr(lesson.closing, name)]
+        expected += [(f"closing · {name}", record_id, (item_type,)) for record_id in getattr(lesson.closing, name)]
     return [Problem(code="wrong_type", where=where,
-                    message=f"{record_id} is a {records[record_id].item_type.value}, not a {item_type.value}")
-            for where, record_id, item_type in expected
-            if record_id in records and records[record_id].item_type != item_type]
+                    message=f"{record_id} is a {records[record_id].item_type.value}, not a "
+                            f"{' or '.join(t.value for t in types)}")
+            for where, record_id, types in expected
+            if record_id in records and records[record_id].item_type not in types]
 
 
 def _linked(a: RecordView, b_id: str) -> bool:
@@ -309,13 +372,23 @@ def _linked(a: RecordView, b_id: str) -> bool:
 
 def _triggers(lesson: Lesson, records: dict[str, RecordView]) -> list[Problem]:
     out = []
+    previous = None
     for stage in lesson.stages:
         at = f"stage {stage.stage_id}"
         trigger_id = stage.rubric.trigger_record_id
         tp = records.get(stage.turning_point_record_id)
+        prev_tp, previous = previous, tp
         if tp is not None and tp.item_type == ItemType.turning_point and tp.trigger not in (UNKNOWN, trigger_id):
             out.append(Problem(code="trigger_mismatch", where=f"{at} · rubric trigger",
                                message=f"{trigger_id} is not the trigger of {tp.record_id} ({tp.trigger})"))
+        if _trigger_unknown(stage, records):  # Q30: proposed by the compiler; it must lie in the stage
+            trig = records.get(trigger_id)
+            if trig is not None and not (trig.sequence < tp.sequence
+                                         and (prev_tp is None or trig.sequence > prev_tp.sequence)):
+                out.append(Problem(code="trigger_position", where=f"{at} · rubric trigger",
+                                   message=f"{trigger_id} does not come after the previous turning point and "
+                                           f"before {tp.record_id}"))
+            continue  # the trigger check need not be linked to a proposed trigger
         for check in stage.requestable_checks:
             source = records.get(check.source_record_id)
             if check.is_trigger and source is not None and trigger_id in records \
@@ -338,8 +411,8 @@ def _held_back(lesson: Lesson) -> list[Problem]:
         for earlier in lesson.stages[:k + 1]:
             released += [(f"stage {earlier.stage_id} · item {i.item_id}", i.source_record_id)
                          for i in earlier.released_at_start]
-            released += [(f"stage {earlier.stage_id} · check {c.check_id}", c.source_record_id)
-                         for c in earlier.requestable_checks]
+            released += [(f"stage {earlier.stage_id} · check {c.check_id}", rid)
+                         for c in earlier.requestable_checks for rid in c.source_record_ids]
         out += [Problem(code="released_too_early", where=where,
                         message=f"{record_id} is held back until the reveal of stage {stage.stage_id}")
                 for where, record_id in released if record_id in held]
@@ -379,3 +452,18 @@ def _stage_order(lesson: Lesson, records: dict[str, RecordView]) -> list[Problem
                     message=f"its turning point {b.record_id} comes before {a.record_id} (stage {a_id}) "
                             "in the case timeline")
             for (a_id, a), (b_id, b) in pairwise(tps) if b.sequence <= a.sequence]
+
+
+def _coverage(lesson: Lesson, records: dict[str, RecordView]) -> list[Problem]:
+    """Spec: every case record is released, requestable, held back, or explicitly excluded with a
+    reason. The rubric's trigger and the closing IDs count as used."""
+    used = lesson.referenced_record_ids()
+    excluded = [ex.record_id for ex in lesson.excluded]
+    out = [Problem(code="unassigned_record", where="lesson",
+                   message=f"{rid} ({records[rid].item_type.value}) is not used by the lesson and not excluded")
+           for rid in records if rid not in used and rid not in excluded]
+    out += [Problem(code="excluded_used", where="excluded", message=f"{rid} is excluded but also used")
+            for rid in excluded if rid in used]
+    out += [Problem(code="duplicate_id", where="excluded", message=f"{rid} is excluded {n} times")
+            for rid, n in Counter(excluded).items() if n > 1]
+    return out

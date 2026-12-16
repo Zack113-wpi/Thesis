@@ -1,0 +1,270 @@
+{
+  "lesson_id": "pump_p101_ref",
+  "case_id": "pump-p101-ref",
+  "version": 1,
+  "reviewed": false,
+  "key_terms": [
+    "hydraulic problem",
+    "back on its curve",
+    "recirculation",
+    "recirculate",
+    "recirculating",
+    "smaller impeller",
+    "variable-speed drive",
+    "VSD",
+    "minimum-flow setpoint"
+  ],
+  "brief": {
+    "released": [
+      {
+        "item_id": "b1",
+        "text": "P-101 is one of two raw-water pumps that feed the Riverside water treatment plant from the intake well.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R1"
+      },
+      {
+        "item_id": "b2",
+        "text": "P-101 is a 75 kW end-suction centrifugal pump with a flexible coupling and a rated flow of 380 m³/h.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R2"
+      },
+      {
+        "item_id": "b3",
+        "text": "The coupling on P-101 was replaced on 15 February.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R3"
+      },
+      {
+        "item_id": "b4",
+        "text": "The vibration alarm limit on P-101 is 2.0 mm/s.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R4"
+      },
+      {
+        "item_id": "b5",
+        "text": "One filter bed was out for media replacement. Plant demand was low, and P-101 had been throttled back for days.",
+        "source": "expert_testimony",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R5"
+      },
+      {
+        "item_id": "b6",
+        "text": "P-101 had to remain in service. The standby pump, P-102, was in the workshop for a mechanical seal repair.",
+        "source": "expert_testimony",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R6"
+      },
+      {
+        "item_id": "b7",
+        "text": "The condition-monitoring system raised a vibration alarm on P-101 at about 02:00 during the overnight low-demand period.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R7"
+      },
+      {
+        "item_id": "b8",
+        "text": "Drive-end bearing vibration velocity: 0.8 mm/s → 2.4 mm/s over about 3 h.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R8"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "s1",
+      "turning_point_record_id": "R16",
+      "released_at_start": [],
+      "requestable_checks": [
+        {
+          "check_id": "s1-pump-sound-check",
+          "name": "Pump sound check",
+          "aliases": [
+            "What did the pump sound like?",
+            "Listen beside the pump",
+            "Noise at the pump"
+          ],
+          "result_text": "Pump sound: Before the alignment check, a crackling noise like gravel going through the casing was audible from the suction side.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "source_record_id": "R12",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-laser-alignment-check",
+          "name": "Laser alignment check",
+          "aliases": [
+            "Coupling alignment readings",
+            "What were the alignment measurements?",
+            "Check offset and angularity"
+          ],
+          "result_text": "Laser alignment: offset 0.02 mm; angularity within tolerance.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R14",
+          "is_trigger": true
+        },
+        {
+          "check_id": "s1-drive-end-bearing-temperature",
+          "name": "Drive-end bearing temperature",
+          "aliases": [
+            "Bearing temperature reading",
+            "What was the bearing temperature?",
+            "Check how warm the drive-end bearing was"
+          ],
+          "result_text": "Drive-end bearing temperature: 42 °C.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R17",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-vibration-spectrum-check",
+          "name": "Vibration spectrum check",
+          "aliases": [
+            "Vibration frequency readings",
+            "What did the spectrum show?",
+            "Check the vibration peaks"
+          ],
+          "result_text": "Vibration spectrum: broad-band; no peaks at the bearing defect frequencies.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R18",
+          "is_trigger": false
+        }
+      ],
+      "held_back_record_ids": [
+        "R9",
+        "R10",
+        "R11",
+        "R13",
+        "R15",
+        "R16"
+      ],
+      "rubric": {
+        "frame_before": "The technician was about 70 percent sure that shaft misalignment at the recently replaced coupling was causing the vibration.",
+        "trigger_record_id": "R15",
+        "frame_after": "Not shaft misalignment; the cause was unknown. The technician still suspected a mechanical fault, with the drive-end bearing the remaining suspect.",
+        "behavior_change": "The technician stopped working on the coupling and looked for another explanation.",
+        "acceptable_alternative_frames": [
+          "Possible drive-end bearing fault, not yet confirmed",
+          "Possible recirculation inside the impeller during prolonged low-flow operation"
+        ],
+        "survival_question": "After seeing the Laser alignment check, does your explanation still hold? What about the check makes you keep or revise it?"
+      },
+      "hint_ladder": {
+        "1": "Which single check would best confirm or rule out your explanation?",
+        "2": "What would you expect that check to show if you were right, and what would it mean for your explanation if it showed nothing wrong?",
+        "3": "Try the Laser alignment check."
+      }
+    },
+    {
+      "stage_id": "s2",
+      "turning_point_record_id": "R23",
+      "released_at_start": [
+        {
+          "item_id": "s2-1",
+          "text": "Around 11:00, the team was packing up the alignment kit.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "status": "active",
+          "source_record_id": "R20"
+        }
+      ],
+      "requestable_checks": [
+        {
+          "check_id": "s2-discharge-valve-response",
+          "name": "Discharge valve response",
+          "aliases": [
+            "Vibration during valve movement",
+            "What happened when the discharge valve was opened?",
+            "Drive-end readings before and after the valve adjustment"
+          ],
+          "result_text": "Drive-end vibration: about 2.4 → 1.6 mm/s within a minute of the discharge valve opening further. The operator opened the valve to top up the clear-well.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "source_record_id": "R21",
+          "is_trigger": true
+        },
+        {
+          "check_id": "s2-pump-discharge-flow",
+          "name": "Pump discharge flow",
+          "aliases": [
+            "P-101 flow reading",
+            "How much water was P-101 pumping?",
+            "Pump delivery rate"
+          ],
+          "result_text": "P-101 discharge flow: about 110 m³/h. Rated flow was 380 m³/h.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R25",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s2-throttle-test",
+          "name": "Throttle test",
+          "aliases": [
+            "Vibration at different flow rates",
+            "What were the throttle test readings?",
+            "Compare vibration across flow settings"
+          ],
+          "result_text": "Throttle test vibration: 0.9 mm/s above about 60 % of design flow (three flow rates, 12:30-14:00).",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R27",
+          "is_trigger": false
+        }
+      ],
+      "held_back_record_ids": [
+        "R19",
+        "R22",
+        "R23",
+        "R24",
+        "R26",
+        "R28",
+        "R29",
+        "R30",
+        "R31",
+        "R32"
+      ],
+      "rubric": {
+        "frame_before": "The technician treated the vibration as a mechanical fault, initially suspecting shaft misalignment at the recently replaced coupling with about 70 percent confidence, then considering a failing drive-end bearing.",
+        "trigger_record_id": "R22",
+        "frame_after": "It was a hydraulic problem. The pump was running too far back on its curve, with recirculation inside the impeller.",
+        "behavior_change": "The technician stopped the mechanical checks, looked at the flow meter, and set up a throttle test to see whether vibration changed with flow.",
+        "acceptable_alternative_frames": [
+          "A flow-dependent pump problem, with the specific mechanism still unknown",
+          "Cavitation as a working hypothesis, given the gravel-like sound"
+        ],
+        "survival_question": "After seeing the Discharge valve response check, does your explanation still hold? What about the check makes you keep or revise it?"
+      },
+      "hint_ladder": {
+        "1": "What single check would best confirm or rule out your explanation?",
+        "2": "What would you expect that check to show if you’re right, and what would it mean for your explanation if it showed nothing wrong?",
+        "3": "Take a look at the Discharge valve response check."
+      }
+    }
+  ],
+  "closing": {
+    "outcome_ids": [
+      "R33"
+    ],
+    "open_question_ids": [],
+    "reflection_ids": [
+      "R34",
+      "R35"
+    ]
+  }
+}

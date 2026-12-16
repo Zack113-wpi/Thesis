@@ -2,6 +2,8 @@
 
     tutor lesson check <lesson file or lesson_id> [--capture-db <path>]
     tutor lesson approve <lesson file or lesson_id> [--capture-db <path>]
+    tutor lesson diff <lesson> <other lesson> [--capture-db <path>] [--out <file.md>]
+    tutor compile --case <case_id> [--lesson-id <id>] [--capture-db <path>] [--force] [--report <file.md>]
     tutor run --lesson <id> --learner <id> [--mode coach|model|assessment] [--allow-unreviewed]
     tutor state --session <id>
     tutor trace --session <id> [--turn N] [--context]
@@ -14,8 +16,9 @@ leaving the session where it is. A lesson that has not been reviewed is refused 
 `sim` (T5) runs simulated novices (prompts/tutor/sim_personas.md) through a lesson, one sim_runs row
 per run; `sim-report` turns the runs in one or more tutor databases into a markdown report, and with
 `--audit` asks the leak judge about every LLM reply sent while something was held back.
-`lesson approve` (T6) sets `reviewed: true` once the lesson passes its structural checks.
-More commands arrive with their milestones (T6: compile; T7: next).
+`compile` (T6) turns a captured case into a lesson with `reviewed: false` and prints (or writes) the compile
+report; `lesson approve` sets `reviewed: true` once the lesson passes its structural checks; `lesson diff`
+compares two lessons of a case record by record. More commands arrive with their milestones (T7: next).
 """
 
 from __future__ import annotations
@@ -26,14 +29,21 @@ from pathlib import Path
 
 import typer
 
-from capture.retrieval import CaptureReader
-from core.config import resolve_path
+from capture.retrieval import CaptureReader, UnknownCaseError
+from core.config import REPO_ROOT, resolve_path
 from core.costs import cost_report, format_cost_report
 from core.model_config import load_models_config
 from tutor.classifier import ClassifierFailed
+from tutor.compiler import (
+    CompileError,
+    LessonCompiler,
+    default_lesson_id,
+    format_compile_report,
+)
 from tutor.config import load_tutor_config
 from tutor.gate import LessonData
 from tutor.lesson import Lesson, check_lesson, load_lesson, save_lesson
+from tutor.lesson_diff import diff_lessons
 from tutor.runtime import TutorApp, build_tutor
 from tutor.schema import Mode
 from tutor.sim import load_personas, run_sim
@@ -54,6 +64,8 @@ SESSION = typer.Option(..., "--session", help="Session ID (S...).")
 MODE = typer.Option(Mode.coach, "--mode", help="coach, model (walkthrough) or assessment.")
 SIM_DBS = typer.Option(..., "--tutor-db", dir_okay=False, help="A tutor database with sim runs; repeat for several.")
 REPORT_OUT = typer.Option(None, "--out", dir_okay=False, help="Write the markdown here instead of printing it.")
+COMPILE_REPORT = typer.Option(None, "--report", dir_okay=False,
+                              help="Write the compile report (markdown) here instead of printing it.")
 
 
 def _lesson_path(lesson: str) -> Path:
@@ -132,6 +144,76 @@ def approve(
         _fail(f"{script.lesson_id} not approved: {len(problems)} problem(s). Fix them, then approve again.")
     save_lesson(script.model_copy(update={"reviewed": True}), path)
     typer.echo(f"{script.lesson_id} v{script.version} approved: reviewed is now true ({path}).")
+
+
+@lesson_app.command("diff")
+def diff(
+    lesson: str = typer.Argument(..., help="Lesson A: a lesson file, or a lesson_id in the lessons directory."),
+    other: str = typer.Argument(..., help="Lesson B, the same way."),
+    capture_db: Path = CAPTURE_DB,
+    out: Path = REPORT_OUT,
+) -> None:
+    """Compare two lessons of one case record by record: placement, triggers, checks, texts, rubrics and
+    key terms (markdown)."""
+    a, b = load_lesson(_lesson_path(lesson)), load_lesson(_lesson_path(other))
+    db = capture_db or resolve_path(load_tutor_config().capture_db)
+    records = {}
+    if a.case_id == b.case_id and Path(db).exists():
+        with CaptureReader(db) as reader:
+            try:
+                records = {r.record_id: r for r in reader.get_timeline(a.case_id)}
+            except UnknownCaseError:
+                records = {}
+    text = diff_lessons(a, b, records)
+    if out:
+        out.write_text(text, encoding="utf-8")
+        typer.echo(f"Diff written to {out}.")
+    else:
+        typer.echo(text)
+
+
+@app.command("compile")
+def compile_case(
+    case: str = typer.Option(..., "--case", help="The case to compile: a case_id in the capture database."),
+    lesson_id: str = typer.Option(None, "--lesson-id",
+                                  help="Default: the case ID with characters other than letters and digits as _."),
+    capture_db: Path = CAPTURE_DB,
+    tutor_db: Path = TUTOR_DB,
+    force: bool = typer.Option(False, "--force", help="Overwrite an existing lesson file."),
+    report: Path = COMPILE_REPORT,
+) -> None:
+    """Compile a captured case into a lesson script with `reviewed: false` (T6). LLM calls are logged to the
+    tutor database. Nothing is written if a draft fails; the lesson is written even if a structural check
+    fails, and `lesson approve` refuses it until the file is fixed."""
+    lid = lesson_id or default_lesson_id(case)
+    path = resolve_path(load_tutor_config().lessons_dir) / f"{lid}.json"
+    if path.exists() and not force:
+        _fail(f"{path} exists. Use --force to overwrite it, or --lesson-id to write another lesson.")
+    tutor = _build(tutor_db, capture_db)
+    first_call = tutor.store.last_call_id()
+    try:
+        result = LessonCompiler(tutor.llm, tutor.reader, tutor.config, tutor.embedder).compile(case, lid)
+    except UnknownCaseError:
+        _fail(f"No case {case!r} in the capture database.")
+    except CompileError as e:
+        for problem in e.problems:
+            typer.echo(f"  {problem}", err=True)
+        typer.echo(format_cost_report(cost_report(tutor.store.conn, tutor.models, after_call_id=first_call)), err=True)
+        _fail(f"Compile stopped, nothing written: {e}")
+    save_lesson(result.lesson, path)
+    shown = path.resolve().relative_to(REPO_ROOT) if path.resolve().is_relative_to(REPO_ROOT) else path
+    text = format_compile_report(result, str(shown))
+    if report:
+        report.write_text(text, encoding="utf-8")
+    else:
+        typer.echo(text)
+    L = result.lesson
+    checks = sum(len(s.requestable_checks) for s in L.stages)
+    typer.echo(f"{L.lesson_id} v{L.version} written to {shown} (reviewed: false): {len(L.stages)} stage(s), "
+               f"{checks} checks; {len(result.problems)} structural problem(s), {len(result.similarity)} similarity "
+               f"hit(s), {len(result.flags)} flag(s) for the reviewer." + (f" Report: {report}." if report else ""))
+    typer.echo(format_cost_report(cost_report(tutor.store.conn, tutor.models, after_call_id=first_call)))
+    typer.echo(f"Review and edit the file, then: tutor lesson approve {L.lesson_id}")
 
 
 @app.command()

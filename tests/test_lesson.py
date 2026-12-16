@@ -22,6 +22,7 @@ from capture.retrieval import CaptureReader
 from capture.store import CaptureStore
 from core.config import REPO_ROOT
 from core.embeddings import HashingEmbedder
+from tests.case_fixture import PUMP_RUN3, load_export
 from tutor.cli import app
 from tutor.lesson import Lesson, check_lesson, key_terms_in, load_lesson, save_lesson
 
@@ -209,6 +210,7 @@ def unknown_closing_record(d):
 
 def record_of_another_case(d, other_record="R36"):
     d["brief"]["released"][0]["source_record_id"] = other_record
+    d["excluded"] = [{"record_id": "R1", "reason": "its item now points elsewhere"}]  # keep R1 accounted for
 
 
 def duplicate_check_id(d):
@@ -220,7 +222,7 @@ def duplicate_item_id(d):
 
 
 def closing_id_of_the_wrong_type(d):
-    d["closing"]["outcome_ids"] = ["R34"]  # a reflection
+    d["closing"]["outcome_ids"] = ["R33", "R34"]  # R34 is a reflection
 
 
 def turning_point_of_the_wrong_type(d):
@@ -265,6 +267,19 @@ def stages_out_of_order(d):
     d["stages"].reverse()
 
 
+def record_left_out(d):
+    _stage(d, "s1")["held_back_record_ids"].remove("R19")
+
+
+def excluded_record_also_used(d):
+    d["excluded"] = [{"record_id": "R33", "reason": "not needed"}]  # also the closing outcome
+
+
+def record_excluded_twice(d):
+    _stage(d, "s1")["held_back_record_ids"].remove("R19")
+    d["excluded"] = [{"record_id": "R19", "reason": "a"}, {"record_id": "R19", "reason": "b"}]
+
+
 BROKEN = [
     (no_trigger, "trigger_count"),
     (two_triggers, "trigger_count"),
@@ -290,6 +305,9 @@ BROKEN = [
     (wrong_status_tag, "tags_mismatch"),
     (wrong_check_confidence, "tags_mismatch"),
     (stages_out_of_order, "stage_order"),
+    (record_left_out, "unassigned_record"),
+    (excluded_record_also_used, "excluded_used"),
+    (record_excluded_twice, "duplicate_id"),
 ]
 
 
@@ -303,11 +321,62 @@ def test_a_broken_copy_fails_its_check_and_only_that_check(reader, capture_db, b
     assert _codes(broken, reader) == {code}
 
 
+# ---------------------------------------------------------------------------
+# Q30 and Q29 on the C6 case (pump-p101: one turning point, trigger unknown) and its hand-built lesson
+# ---------------------------------------------------------------------------
+
+C6_LESSON_FILE = REPO_ROOT / "data/lessons/pump_p101_handbuilt.json"
+C6_LESSON = json.loads(C6_LESSON_FILE.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def c6_reader(tmp_path_factory):
+    path = tmp_path_factory.mktemp("c6") / "capture.db"
+    store = CaptureStore.open(path)
+    load_export(store, PUMP_RUN3, HashingEmbedder())
+    store.conn.close()
+    r = CaptureReader(path)
+    yield r
+    r.close()
+
+
+def trigger_after_the_turning_point(d):
+    d["stages"][0]["rubric"]["trigger_record_id"] = "R24"  # the valve observation, after R40
+
+
+def trigger_of_a_type_not_allowed(d):
+    d["stages"][0]["rubric"]["trigger_record_id"] = "R11"  # a hypothesis
+
+
+C6_BROKEN = [(trigger_after_the_turning_point, "trigger_position"), (trigger_of_a_type_not_allowed, "wrong_type")]
+
+
+def test_the_hand_built_c6_lesson_passes_with_a_proposed_trigger(c6_reader):
+    lesson = Lesson.model_validate(C6_LESSON)
+    [tp] = c6_reader.get_turning_points("pump-p101")
+    assert tp.trigger == "unknown" and lesson.stages[0].rubric.trigger_record_id == "R16"  # evidence, Q30
+    assert check_lesson(lesson, c6_reader) == []
+    assert len(lesson.referenced_record_ids()) + len(lesson.excluded) == 59
+
+
+@pytest.mark.parametrize("breaker, code", C6_BROKEN, ids=[b.__name__ for b, _ in C6_BROKEN])
+def test_a_broken_c6_copy_fails_its_check(c6_reader, breaker, code):
+    broken = copy.deepcopy(C6_LESSON)
+    breaker(broken)
+    assert {p.code for p in check_lesson(Lesson.model_validate(broken), c6_reader)} == {code}
+
+
+def test_a_known_trigger_still_needs_a_cue(reader):
+    broken = copy.deepcopy(LESSON)
+    _stage(broken, "s1")["rubric"]["trigger_record_id"] = "R14"  # an observation; R16's trigger is R15
+    assert _codes(broken, reader) == {"wrong_type", "trigger_mismatch"}
+
+
 def test_every_check_code_has_a_broken_copy():
     import tutor.lesson as module
 
     documented = {line.split("`")[1] for line in module.__doc__.splitlines() if line.startswith("| `")}
-    assert documented == {code for _, code in BROKEN}
+    assert documented == {code for _, code in BROKEN + C6_BROKEN}
 
 
 def test_problems_say_where_and_what(reader, capture_db):

@@ -17,7 +17,8 @@ Progress:
 - Q25 decided 2026-12-16, option (b), and applied at the start of T5.
 - **T5 done:** 441 offline tests, 21 of them new, plus 20 live simulated sessions (4 personas × 5) and a leak audit. Report: `reports/t5_2026-12-16.md`; tables: `reports/t5_2026-12-16_sims.md`; transcripts: `reports/t5_2026-12-16_transcripts.md`. Live cost ≈ $3.80.
 - Q22 (b), Q23 (c), Q26 (b) and Q27 (b)+(c) decided 2026-12-16 and applied before T6; Q27 (c) is part of T6. 461 offline tests, 20 of them new; the tutor live tests pass. Report: `reports/t5_decisions_2026-12-16.md`. See §9 and "Added after T5" at the end. Q24 stays at 0.70 with the judge off.
-- **T6 started 2026-12-16.** `tutor lesson approve` is built (462 offline tests). The compiler waits for your decisions on the default assignment rules, Q20, Q21 and Q28–Q31: `reports/t6_proposal_2026-12-16.md`.
+- **T6 started 2026-12-16.** `tutor lesson approve` is built. The default assignment rules, Q20 (a), Q21 (b), Q28 (b), Q29 (a), Q30 (b), Q31 (a)+(c) and the smaller choices in `reports/t6_proposal_2026-12-16.md` were approved 2026-12-16.
+- **T6 done:** 498 offline tests, 36 of them new, plus 1 new live test and live compiles of the C6 case and the reference case. Report: `reports/t6_2026-12-16.md`; compile reports and diffs: `reports/t6_compile_*.md`, `reports/t6_diff_*.md`. Compiled lessons `data/lessons/pump_p101.json` and `pump_p101_ref.json` and the hand-built `pump_p101_handbuilt.json` await review (`reviewed: false`). Q32 is open. Live cost ≈ $0.21 for 8 compiles.
 Deadline: 2027-05-01.
 
 ---
@@ -80,7 +81,7 @@ tutor/
   lesson.py             lesson-script schema + structural checks
   store.py              tutor.db tables (append-only, except the learner-state snapshot)
   turn.py               plain data passed between a turn's code steps (facts, decision)
-  compiler.py  classifier.py  handler.py  learner_merge.py  ledger.py
+  classifier.py  handler.py  learner_merge.py  ledger.py
   summarizer.py  memory.py  policy.py  gate.py  responder.py  leak.py
   templates.py          the responder's fallback replies, one per move (T3)
   embed_cache.py        embedding cache in tutor.db (T3)
@@ -90,8 +91,13 @@ tutor/
   sim.py                simulated novices: persona loader, the LLM novice, one run through the real tutor (T5)
   sim_report.py         T5 metrics from tutor.db, the optional leak-judge audit, the markdown report (T5)
   request_matcher.py    the request matcher agent: which recorded check a request asks for (Q23 c)
+  assignment.py         the compiler's assignment rules: each case record to the brief, a stage start, a check,
+                        held back, closing or excluded (T6, code only)
+  compiler.py           lesson compiler: the LLM drafts and their checks, assembly, the compile report (T6)
+  lesson_diff.py        compares two lessons of one case record by record (`tutor lesson diff`, T6)
   sequencer.py  session.py (turn loop)  cli.py
-prompts/capture/*.md  prompts/tutor/*.md  (tutor/sim_novice.md and tutor/sim_personas.md: the T5 personas)
+prompts/capture/*.md  prompts/tutor/*.md  (tutor/sim_novice.md and tutor/sim_personas.md: the T5 personas;
+                      tutor/lesson_compiler_{texts,terms,stage}.md: the T6 compiler's three calls)
 prompts/harness/*.md    the C6 harness's passage selector (measuring instrument, not an agent)
 data/
   inputs/               expert documents and transcripts
@@ -380,6 +386,9 @@ This formalizes the spec's rules. The order and the phase conditions are my read
   | `sim_runs_per_persona` | 5 (added at T5) |
   | `assessment_turns_per_stage` | 12 (added at T5; Q25) |
   | `leak_llm_judge` | false |
+  | `compiler.check_aliases_min` / `_max` | 3 / 8 (added at T6) |
+  | `compiler.alternative_frames_max` | 3 (added at T6) |
+  | `compiler.key_terms_max` | 20 (added at T6) |
 
   The fading rules from Q13 also go here.
 - **`models.yaml`:** a per-agent block with `base_url`, `model`, `api_key_env`, `structured_mode` and extra params; the embedding model; and a price table (USD per 1M tokens) for cost reports.
@@ -583,7 +592,7 @@ Options:
 - **(a)** Keep `matcher: embedding` and read recovery as a lower bound.
 - **(b) Make `matcher: llm` the default (recommended).** Both stay in `capture.yaml`, and the report names the one that ran.
 
-**Q20 (raised at C7). A restatement that adds a detail. Open; decide by T6.**
+**Q20 (raised at C7). A restatement that adds a detail. Decided 2026-12-16 for T6: (a) in the compiler; the capture-side change waits for T8.**
 
 **What happens now.** Under Q16 as decided, the pair checker calls a record "same" when it restates an earlier one, even when it adds a detail. The prompt says so, and the C6 experiment's hand labels counted such pairs as restatements. The record is then:
 - marked `disputed`, with the reason "restates Rx (pair checker: … the new record adds …)";
@@ -612,7 +621,7 @@ T1–T5 don't depend on this decision.
 
 T6 recommendation (2026-12-16): (a) for the compiler: exclude restatements and near-duplicates with their reason, and list the ones whose note says they add a detail. The capture-side change (b) waits for T8. See `reports/t6_proposal_2026-12-16.md`.
 
-**Q21 (raised at T1). What "links to a held-back hypothesis or decision" means for the compiler. Open; decide by T6.**
+**Q21 (raised at T1). What "links to a held-back hypothesis or decision" means for the compiler. Decided 2026-12-16: (b).**
 
 The spec's lesson compiler checks that "no released item or check result links to a held-back hypothesis or decision". Read literally, as relations in the case, this rules out most of the data a novice needs. In the T1 fixture case, two records point at stage 2's held-back records:
 - the flow reading (R25) `supports` the expert's hydraulic hypothesis (R24);
@@ -776,7 +785,7 @@ The original questions, kept for the record:
 
 ---
 
-**Q28 (raised at T6). Neutral text for released items and check results. Open.**
+**Q28 (raised at T6). Neutral text for released items and check results. Decided 2026-12-16: (b).**
 
 The spec says to use `raw_value` when it isn't "none", and otherwise to have the LLM rewrite the observation without interpretation. A bare value ("0.02 mm") doesn't say what was measured. Options:
 - (a) the raw value as stored;
@@ -785,7 +794,7 @@ The spec says to use `raw_value` when it isn't "none", and otherwise to have the
 
 Recommendation: (b).
 
-**Q29 (raised at T6). Lesson schema: excluded records and checks with several source records. Open.**
+**Q29 (raised at T6). Lesson schema: excluded records and checks with several source records. Decided 2026-12-16: (a).**
 
 The spec's coverage check needs exclusions with reasons, and the schema has no place for them. An action that `led_to` several observations makes one check, but a check has one `source_record_id`. Options:
 - (a) add `excluded: [{record_id, reason}]` and a check's `more_source_record_ids`, plus a check code `unassigned_record`;
@@ -794,7 +803,7 @@ The spec's coverage check needs exclusions with reasons, and the schema has no p
 
 Recommendation: (a). This is a schema change.
 
-**Q30 (raised at T6). A turning point whose trigger is unknown. Open.**
+**Q30 (raised at T6). A turning point whose trigger is unknown. Decided 2026-12-16: (b).**
 
 C6's only turning point (R40) has `trigger: unknown`, and the case has no cue for it. Options:
 - (a) the stage fails to compile;
@@ -803,7 +812,7 @@ C6's only turning point (R40) has `trigger: unknown`, and the case has no cue fo
 
 Recommendation: (b). This changes a lesson check.
 
-**Q31 (raised at T6). What T6's diff compares against. Open.**
+**Q31 (raised at T6). What T6's diff compares against. Decided 2026-12-16: (a) plus (c).**
 
 The hand-built lesson is for the reference case, not the C6 case, and their record IDs don't correspond. Options:
 - (a) hand-build the C6 case's lesson before compiling, and diff by record ID;
@@ -811,6 +820,15 @@ The hand-built lesson is for the reference case, not the C6 case, and their reco
 - (c) also compile the reference case, and diff that against the mock lesson.
 
 Recommendation: (a) plus (c).
+
+**Q32 (raised at T6). A check whose record comes after its stage's turning point. Open.**
+
+By the approved rules, an observation after a stage's turning point (and before the stage's decision) is a check the novice can ask for from the stage's start. Records after the last turning point belong to the last stage. That is how the mock lesson works: the bearing checks R17 and R18 come after the alignment turning point, and the flow reading R25 and the throttle test R27 come after the second one. But C6 captured only the first turning point, so the valve observation R24 and the throttle test R18 (in the full story, the trigger and the confirmation of the second turning point) become stage-1 checks. The hand-built C6 lesson holds them back. Options:
+- (a) Keep the rule. The compile report flags every such check for the reviewer (built at T6).
+- (b) Hold back observations after the last turning point. C6 would match the hand-built lesson, but the reference case would lose its throttle test and flow-reading checks.
+- (c) A check can be marked "available after the trigger": a lesson-schema field plus a handler/policy rule. This is a schema and policy change.
+
+Recommendation: (a). C6's real gap is the missing second turning point, which is a capture issue for T8.
 
 ## 10. Smaller choices I made (say if you want any changed)
 
@@ -1074,3 +1092,31 @@ Added after T5 (decisions of 2026-12-16, applied before T6):
   - `matched_by` is `llm` for its replies, including its "not recorded".
   - The T5 report's "Requests matched by embedding" section is now "Requests matched without an exact name", with a `by` column.
 - **Q27 (b):** the classifier prompt line only; no code change.
+
+Added while building T6:
+- **Lesson schema (Q29):** `excluded` and `more_source_record_ids` default to empty, and `save_lesson` leaves fields at their default out of the file, so earlier lessons keep their shape. `Lesson.placements()` gives each record's place (for the compiler's tests and `lesson diff`).
+- **Checks (Q29, Q30):** `unassigned_record`, `excluded_used`, `trigger_position`; an excluded record listed twice is a `duplicate_id`. For an unknown trigger, the rubric trigger may be a cue, observation or evidence record between the previous turning point and its own.
+- **Assignment (`tutor/assignment.py`):** the approved rules, in code only. Links count both ways. An action that is itself excluded never names a check. A grouped check takes its latest member's stage. `problem_formulation` and `assumption` are held back. A brief record with no neutral content is held back in the stage its position falls in.
+- **Compiler (`tutor/compiler.py`):** three agents instead of one `tutor.lesson_compiler`, because each agent has one prompt file: `tutor.lesson_compiler_texts`, `tutor.lesson_compiler_terms` and `tutor.lesson_compiler_stage`, all strong tier. Order: texts, then key terms (they must not appear in released text), then one call per stage (hints and the survival question must avoid the key terms).
+- **Draft checks:**
+  - **Texts:** a raw value must appear in the text as written, ignoring case and runs of spaces, with "→" the same as "->". A check has `compiler.check_aliases_min` to `_max` aliases. No name or alias is used by two checks.
+  - **Stages:** hint 3 names the trigger check (its name or an alias), and hints 1 and 2 don't name it. Hints and the survival question use no key term. A given trigger and trigger check must be copied. An unknown trigger must be one of the stage's cue, observation or evidence records before its turning point, and the trigger check one of the stage's own checks.
+  - **Key terms:** at most `compiler.key_terms_max`, at most 4 words each.
+- **Failures:** a draft that fails twice stops the compile, and nothing is written. A stage without checks stops it too. A lesson that fails a structural check is still written, with the problems in the report, and `lesson approve` refuses it until the file is fixed.
+- **Q21 (b) similarity test:** the leak checker's own test, per stage, with nothing exempt. An action that names a check is not counted (it says only that the check was done).
+- **Reviewer flags:**
+  - records held back for having no neutral content;
+  - a proposed trigger (Q30), with the LLM's reason;
+  - a frame after with no new explanation (Q27 c);
+  - a check whose record comes after its stage's turning point (Q32);
+  - dropped key terms;
+  - excluded restatements whose pair-checker note says "adds" (Q20). On C6 the code finds nine (R30, R31, R33, R41, R50, R52, R53, R54, R55); the proposal's hand count of six was off.
+- **IDs:** brief items are `b1`…, stage-start items `s1-1`…, checks `s<k>-<slug of the name>` (with `-2` on a clash). Tags come from the check's first record.
+- **Prompt changes after the first live compile:**
+  - Key terms leave out the starting explanation and the ruled-out ones; it had picked "misalignment".
+  - Key terms keep the fixes, including the ones the expert only considered.
+  - Key terms add no inflections the matcher already covers.
+  - Check names are in sentence case.
+- **CLI:**
+  - `tutor compile --case <id> [--lesson-id] [--capture-db] [--tutor-db] [--force] [--report <file.md>]` prints the cost and the report path relative to the repo.
+  - `tutor lesson diff <a> <b> [--capture-db] [--out]`.
