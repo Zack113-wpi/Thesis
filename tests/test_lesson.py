@@ -370,6 +370,27 @@ def test_cli_checks_a_lesson(capture_db, tmp_path):
     assert bad.exit_code == 1 and "[trigger_count] stage s1" in bad.output
 
 
+def test_cli_approve_sets_reviewed_only_when_the_checks_pass(capture_db, tmp_path):
+    runner = CliRunner()
+    db = ["--capture-db", str(capture_db["path"])]
+    broken = copy.deepcopy(LESSON)
+    no_trigger(broken)
+    path = _write(tmp_path, "pump_low_flow_mock.json", json.dumps(broken))
+    bad = runner.invoke(app, ["lesson", "approve", str(path), *db])
+    assert bad.exit_code == 1 and "[trigger_count] stage s1" in bad.output and "not approved" in bad.output
+    assert load_lesson(path).reviewed is False
+
+    path.write_text(LESSON_FILE.read_text(encoding="utf-8"), encoding="utf-8")
+    ok = runner.invoke(app, ["lesson", "approve", str(path), *db])
+    assert ok.exit_code == 0, ok.output
+    assert "pump_low_flow_mock v1 approved" in ok.output
+    approved = load_lesson(path)
+    assert approved.reviewed is True
+    assert approved.model_copy(update={"reviewed": False}) == load_lesson(LESSON_FILE)  # nothing else changed
+    again = runner.invoke(app, ["lesson", "approve", str(path), *db])
+    assert again.exit_code == 0 and "already reviewed" in again.output
+
+
 # ---------------------------------------------------------------------------
 # live: the fixture with real embeddings (Merge's near-duplicate check uses them)
 # ---------------------------------------------------------------------------

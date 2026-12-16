@@ -17,7 +17,7 @@ Progress:
 - Q25 decided 2026-12-16, option (b), and applied at the start of T5.
 - **T5 done:** 441 offline tests, 21 of them new, plus 20 live simulated sessions (4 personas × 5) and a leak audit. Report: `reports/t5_2026-12-16.md`; tables: `reports/t5_2026-12-16_sims.md`; transcripts: `reports/t5_2026-12-16_transcripts.md`. Live cost ≈ $3.80.
 - Q22 (b), Q23 (c), Q26 (b) and Q27 (b)+(c) decided 2026-12-16 and applied before T6; Q27 (c) is part of T6. 461 offline tests, 20 of them new; the tutor live tests pass. Report: `reports/t5_decisions_2026-12-16.md`. See §9 and "Added after T5" at the end. Q24 stays at 0.70 with the judge off.
-- **T6 started 2026-12-16.** Q20 and Q21 are decided at T6.
+- **T6 started 2026-12-16.** `tutor lesson approve` is built (462 offline tests). The compiler waits for your decisions on the default assignment rules, Q20, Q21 and Q28–Q31: `reports/t6_proposal_2026-12-16.md`.
 Deadline: 2027-05-01.
 
 ---
@@ -610,6 +610,8 @@ Options:
 
 T1–T5 don't depend on this decision.
 
+T6 recommendation (2026-12-16): (a) for the compiler: exclude restatements and near-duplicates with their reason, and list the ones whose note says they add a detail. The capture-side change (b) waits for T8. See `reports/t6_proposal_2026-12-16.md`.
+
 **Q21 (raised at T1). What "links to a held-back hypothesis or decision" means for the compiler. Open; decide by T6.**
 
 The spec's lesson compiler checks that "no released item or check result links to a held-back hypothesis or decision". Read literally, as relations in the case, this rules out most of the data a novice needs. In the T1 fixture case, two records point at stage 2's held-back records:
@@ -626,7 +628,7 @@ Options:
   - the source record itself is not held back (T1's `released_too_early`).
 - **(c) Literal, but only for interpretive relations:** `supports` and `rules_out` from evidence or cue records count; observations may always be released.
 
-The T1 mock lesson follows (b).
+The T1 mock lesson follows (b). T6 recommendation (2026-12-16): (b), with the compile-time similarity test against every held-back record of the same and later stages.
 
 **Q22 (raised at T2). A novice who keeps asking for other checks never gets past hint level 1. Decided 2026-12-16: (b), applied before T6.**
 
@@ -773,6 +775,42 @@ The original questions, kept for the record:
 15. **Frame phase before commit.** No hints at all, only frame coaching, even after unproductive turns? *Default: yes.*
 
 ---
+
+**Q28 (raised at T6). Neutral text for released items and check results. Open.**
+
+The spec says to use `raw_value` when it isn't "none", and otherwise to have the LLM rewrite the observation without interpretation. A bare value ("0.02 mm") doesn't say what was measured. Options:
+- (a) the raw value as stored;
+- (b) one neutral sentence from the LLM, with code checking that the raw value appears in it verbatim; records without a raw value are rewritten, or reported as having no neutral content;
+- (c) the record's content, unless the LLM flags interpretation.
+
+Recommendation: (b).
+
+**Q29 (raised at T6). Lesson schema: excluded records and checks with several source records. Open.**
+
+The spec's coverage check needs exclusions with reasons, and the schema has no place for them. An action that `led_to` several observations makes one check, but a check has one `source_record_id`. Options:
+- (a) add `excluded: [{record_id, reason}]` and a check's `more_source_record_ids`, plus a check code `unassigned_record`;
+- (b) `excluded` only, with a check's other observations excluded as "part of check X";
+- (c) no schema change; reasons only in the compile report.
+
+Recommendation: (a). This is a schema change.
+
+**Q30 (raised at T6). A turning point whose trigger is unknown. Open.**
+
+C6's only turning point (R40) has `trigger: unknown`, and the case has no cue for it. Options:
+- (a) the stage fails to compile;
+- (b) the compiler's LLM proposes the trigger record (an observation, evidence or cue before the turning point) and the trigger check; the structural checks accept that only when the turning point's own trigger is unknown, and the report flags it;
+- (c) like (a), plus a capture follow-up question, which the import boundary forbids.
+
+Recommendation: (b). This changes a lesson check.
+
+**Q31 (raised at T6). What T6's diff compares against. Open.**
+
+The hand-built lesson is for the reference case, not the C6 case, and their record IDs don't correspond. Options:
+- (a) hand-build the C6 case's lesson before compiling, and diff by record ID;
+- (b) diff against the mock lesson through a table of corresponding records;
+- (c) also compile the reference case, and diff that against the mock lesson.
+
+Recommendation: (a) plus (c).
 
 ## 10. Smaller choices I made (say if you want any changed)
 

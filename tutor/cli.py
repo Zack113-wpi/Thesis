@@ -1,6 +1,7 @@
 """Command-line interface for the tutor agent.
 
     tutor lesson check <lesson file or lesson_id> [--capture-db <path>]
+    tutor lesson approve <lesson file or lesson_id> [--capture-db <path>]
     tutor run --lesson <id> --learner <id> [--mode coach|model|assessment] [--allow-unreviewed]
     tutor state --session <id>
     tutor trace --session <id> [--turn N] [--context]
@@ -13,7 +14,8 @@ leaving the session where it is. A lesson that has not been reviewed is refused 
 `sim` (T5) runs simulated novices (prompts/tutor/sim_personas.md) through a lesson, one sim_runs row
 per run; `sim-report` turns the runs in one or more tutor databases into a markdown report, and with
 `--audit` asks the leak judge about every LLM reply sent while something was held back.
-More commands arrive with their milestones (T6: compile, lesson approve; T7: next).
+`lesson approve` (T6) sets `reviewed: true` once the lesson passes its structural checks.
+More commands arrive with their milestones (T6: compile; T7: next).
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from core.model_config import load_models_config
 from tutor.classifier import ClassifierFailed
 from tutor.config import load_tutor_config
 from tutor.gate import LessonData
-from tutor.lesson import Lesson, check_lesson, load_lesson
+from tutor.lesson import Lesson, check_lesson, load_lesson, save_lesson
 from tutor.runtime import TutorApp, build_tutor
 from tutor.schema import Mode
 from tutor.sim import load_personas, run_sim
@@ -107,6 +109,29 @@ def check(
                f"{len(problems)} problem(s).")
     if problems:
         raise typer.Exit(code=1)
+
+
+@lesson_app.command("approve")
+def approve(
+    lesson: str = typer.Argument(..., help="A lesson file, or a lesson_id in the lessons directory."),
+    capture_db: Path = CAPTURE_DB,
+) -> None:
+    """Mark a lesson as reviewed (`reviewed: true`), after you have read and edited it. Refused while
+    the lesson fails its structural checks."""
+    path = _lesson_path(lesson)
+    script = load_lesson(path)
+    if script.reviewed:
+        typer.echo(f"{script.lesson_id} v{script.version} is already reviewed.")
+        return
+    db = capture_db or resolve_path(load_tutor_config().capture_db)
+    with CaptureReader(db) as reader:
+        problems = check_lesson(script, reader)
+    if problems:
+        for problem in problems:
+            typer.echo(str(problem), err=True)
+        _fail(f"{script.lesson_id} not approved: {len(problems)} problem(s). Fix them, then approve again.")
+    save_lesson(script.model_copy(update={"reviewed": True}), path)
+    typer.echo(f"{script.lesson_id} v{script.version} approved: reviewed is now true ({path}).")
 
 
 @app.command()
