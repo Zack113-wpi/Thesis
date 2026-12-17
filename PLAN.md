@@ -29,6 +29,8 @@ Progress:
 - **T8 done 2026-12-17.** On your word the throttle test was held back and the end-to-end lesson approved; `e2e resume` ran 10 sessions: 8 reached the turning point unprompted, 2 with help; the gate blocked 0 of 121 drafts, and the leak audit judged 1 of 85 replies revealing (borderline). Combined report: `reports/t8_2026-12-17_e2e.md`; milestone report: `reports/t8_2026-12-17.md`. T8 live cost ≈ $1.85. Q49 raised: in 7 of the 10 sessions the context released at the stage start gave the new frame away.
 - Q49 decided 2026-12-17: (a), and applied. The lesson's three stage-start context records went with the flow check (lesson v2), and `e2e resume --new-sessions` ran a second set of 10 sessions, with learners of their own. All 10 novices started from the mechanical frame; 9 reached the turning point unprompted and 1 with help. The gate blocked 1 of 157 drafts (a false block), and the leak audit judged none of 123 replies revealing. 592 offline tests, 1 of them new. Combined report: `reports/t8_2026-12-17_e2e.md` (set 2); set 1's: `reports/t8_2026-12-17_e2e_set1.md`; comparison: `reports/t8_2026-12-17.md` §11. T8 live cost ≈ $2.84.
 - **After T8, proposed 2026-12-17:** `reports/post_t8_proposal_2026-12-17.md`, with work items P1–P7 up to a code freeze, and Q50–Q56 raised.
+- Q50–Q56 decided 2026-12-17: Q50 (a), simulation only; Q51 (a), Q52 (a), Q53 (a), Q54 (a), Q55 (a) and Q56 (a), the recommendations. Code freeze 2027-02-28. Order: P1, P2, P3; then P4, P5; then P6; P7 after the freeze.
+- **P1 done 2026-12-17:** `README.md` (a run guide, with a quick-start path checked live) and `scripts/export_logs.py` (`core/export.py`: one CSV per table of a capture or tutor database; embeddings left out, and prompts and raw outputs only with `--full`). 598 offline tests, 6 of them new. Report: `reports/p1_2026-12-17.md`. Live cost $0.011.
 Deadline: 2027-05-01.
 
 ---
@@ -1007,7 +1009,7 @@ Recommendation: (a); (b) only if another case shows the same (the T6 and T7 less
 
 Result: applied 2026-12-17. In the second set of sessions all 10 novices started from the mechanical frame, and in 9 the frame moved in the turn after the trigger check (`reports/t8_2026-12-17.md` §11).
 
-**Q50–Q56 (raised after T8, 2026-12-17).** The work after T8; details and options in `reports/post_t8_proposal_2026-12-17.md` §3.
+**Q50–Q56 (raised after T8, 2026-12-17). Decided 2026-12-17: Q50 (a), simulation only; Q51–Q56 the recommendations.** The work after T8; details and options in `reports/post_t8_proposal_2026-12-17.md` §3.
 
 - **Q50.** Will real people use the system before the deadline: (a) simulation only, (b) a small pilot with a real expert and a few real novices, (c) real expert material with simulated novices. Your research design; no recommendation.
 - **Q51.** The follow-up loop, where the novices' "not recorded" requests become capture questions: (a) a `novice_requests` input kind and a ninth gap rule, `novice_request` (both on the protected list), (b) an interview guide only, (c) leave it. Recommendation: (a).

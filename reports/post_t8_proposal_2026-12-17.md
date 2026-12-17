@@ -1,5 +1,7 @@
 # After T8: proposed work up to the deadline (2026-12-17)
 
+> **Decided 2026-12-17:** Q50 (a), simulation only, so there is no pilot prep. Q51–Q56: the recommendations, with the code freeze on 2027-02-28.
+
 All 15 milestones in the plan are done: C1–C7 and T1–T8. There are 592 offline tests. The deadline is 2027-05-01, about 19 weeks away.
 
 The spec's goal is "to show the system works and to log enough to analyze it in the thesis". It defines nothing after T8 except one item marked "later". So everything below is a proposal. The working rules stay the same:

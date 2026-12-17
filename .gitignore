@@ -5,6 +5,7 @@
 *.db
 *.db-journal
 data/db/
+exports/
 
 # python
 __pycache__/
