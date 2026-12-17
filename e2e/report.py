@@ -58,6 +58,10 @@ def _read(path: Path) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _version_note(s) -> str:
+    return f" (lesson v{s.lesson_version})" if s.lesson_version else ""
+
+
 def _costs(run: Run, models: ModelsConfig) -> list[tuple[str, int, float]]:
     """(phase, calls, USD) rows."""
     rows: list[tuple[str, int, float]] = []
@@ -80,15 +84,16 @@ def _costs(run: Run, models: ModelsConfig) -> list[tuple[str, int, float]]:
             if c:
                 rep = cost_report(conn, models, after_call_id=c.first_call_id, up_to_call_id=c.last_call_id)
                 rows.append(("Compile", sum(r["calls"] for r in rep["rows"]), rep["total_cost_usd"]))
-            s = run.state.sims
-            if s:
+            sets = [*run.state.earlier_sims, *([run.state.sims] if run.state.sims else [])]
+            for n, s in enumerate(sets, 1):
                 rep = cost_report(conn, models, after_call_id=s.first_call_id,
                                   up_to_call_id=s.last_call_id or None)
                 tutor = [r for r in rep["rows"] if r["agent"] != SIM_AGENT]
                 sim = [r for r in rep["rows"] if r["agent"] == SIM_AGENT]
-                rows.append(("Sessions: the tutor", sum(r["calls"] for r in tutor),
+                label = f"Sessions, set {n}{_version_note(s)}" if len(sets) > 1 else "Sessions"
+                rows.append((f"{label}: the tutor", sum(r["calls"] for r in tutor),
                              sum(r["cost_usd"] or 0.0 for r in tutor)))
-                rows.append(("Sessions: the simulated novice", sum(r["calls"] for r in sim),
+                rows.append((f"{label}: the simulated novice", sum(r["calls"] for r in sim),
                              sum(r["cost_usd"] or 0.0 for r in sim)))
         finally:
             conn.close()
@@ -130,6 +135,15 @@ def structural_problems(run: Run, lesson: Lesson) -> list[str]:
         return [str(p) for p in check_lesson(lesson, reader)]
 
 
+def _outcomes_text(run: Run, s) -> str:
+    store = TutorStore.open(run.tutor_db)
+    try:
+        c = Counter(OUTCOME_SHORT.get(o["outcome"], o["outcome"]) for x in s.sessions for o in store.tp_outcomes(x.session_id))
+    finally:
+        store.conn.close()
+    return ", ".join(f"{k} {v}" for k, v in c.most_common()) or "none"
+
+
 def _sessions_part(run: Run, lesson: Lesson, models: ModelsConfig, problems: list[str]) -> list[str]:
     s = run.state.sims
     if not s or not s.sessions or not run.tutor_db.exists():
@@ -144,7 +158,12 @@ def _sessions_part(run: Run, lesson: Lesson, models: ModelsConfig, problems: lis
                            for sid in ours for o in store.tp_outcomes(sid))
     finally:
         store.conn.close()
-    head = ["## 3. Simulated sessions", "",
+    earlier = run.state.earlier_sims
+    sets_note = ([f"Session set {len(earlier) + 1}{_version_note(s)}. Earlier set(s), kept in `run.json` and "
+                  f"`tutor.db` and counted in §5: " + "; ".join(
+                      f"set {n}{_version_note(e)}, {len(e.sessions)} sessions, turning-point outcomes "
+                      + _outcomes_text(run, e) for n, e in enumerate(earlier, 1)) + ".", ""] if earlier else [])
+    head = ["## 3. Simulated sessions", "", *sets_note,
             (f"{len(s.sessions)} coach-mode sessions: {', '.join(run.state.personas)} × "
              f"{run.state.sessions_per_persona} (Q47 a), with T5's harness. Turning-point outcomes over all stages: "
              + (", ".join(f"{k} {v}" for k, v in outcomes.most_common()) or "none") + ".")]
@@ -249,7 +268,9 @@ def combined_report(run: Run, models: ModelsConfig | None = None) -> str:
                        "fix the file, approve it, then resume: " + "; ".join(f"`{_escape(p)}`" for p in problems))
     if s.sims and s.sims.sessions:
         stops = Counter(x.stop_reason for x in s.sims.sessions)
-        summary.append(f"- **Sessions:** {len(s.sims.sessions)} ({', '.join(f'{k} {v}' for k, v in stops.items())}).")
+        summary.append(f"- **Sessions:** {len(s.sims.sessions)} ({', '.join(f'{k} {v}' for k, v in stops.items())})"
+                       + (f"; this is set {len(s.earlier_sims) + 1}{_version_note(s.sims)}, earlier set(s) in §3."
+                          if s.earlier_sims else "."))
     if lesson is not None and s.sims:
         n = sum(g["times"] for g in follow_up_rows(run, lesson))
         summary.append(f"- **Not recorded:** {n} request(s) the case does not answer (§4).")

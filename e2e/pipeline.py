@@ -103,6 +103,7 @@ class SimsPhase(_Model):
     last_call_id: int = 0
     finished: str = ""
     sessions: list[SimSession] = []
+    lesson_version: int = 0  # the lesson version the set ran on (0: not recorded, before T8's Q49)
 
 
 class RunState(_Model):
@@ -120,6 +121,7 @@ class RunState(_Model):
     compile: CompilePhase | None = None
     review: ReviewPhase | None = None
     sims: SimsPhase | None = None
+    earlier_sims: list[SimsPhase] = []  # finished session sets kept by `resume --new-sessions` (Q49)
     report: str = ""
 
 
@@ -303,6 +305,22 @@ def review_phase(run: Run, factories: Factories) -> bool:
     return True
 
 
+def sim_learner(persona: str, index: int, set_number: int = 1) -> str:
+    """The simulated learner of a session; a later set (`resume --new-sessions`) has learners of its own."""
+    return f"sim-{persona}-{index}" + (f"-set{set_number}" if set_number > 1 else "")
+
+
+def new_session_set(run: Run) -> None:
+    """Keep the finished session set and start a new one (Q49: the lesson was edited after the sessions).
+    The lesson is checked again before the new set runs."""
+    if run.state.sims is None or not run.state.sims.finished:
+        raise E2EError("No finished set of sessions to keep; use `e2e resume` to finish this one.")
+    run.state.earlier_sims.append(run.state.sims)
+    run.state.sims = None
+    run.state.review = None
+    run.save()
+
+
 def sims_phase(run: Run, factories: Factories, log: Callable[[str], None] = print,
                on_message: Callable[[str, str], None] | None = None) -> None:
     lesson: Lesson = load_lesson(run.lesson_path)
@@ -312,15 +330,18 @@ def sims_phase(run: Run, factories: Factories, log: Callable[[str], None] = prin
     tutor = factories.tutor(run.tutor_db, run.capture_db)
     try:
         if run.state.sims is None:
-            run.state.sims = SimsPhase(first_call_id=tutor.store.last_call_id())
+            run.state.sims = SimsPhase(first_call_id=tutor.store.last_call_id(), lesson_version=lesson.version)
             run.save()
         done = {(s.persona, s.run_index) for s in run.state.sims.sessions}
+        set_number = len(run.state.earlier_sims) + 1
         for persona in run.state.personas:
             for index in range(1, run.state.sessions_per_persona + 1):
                 if (persona, index) in done:
                     continue
                 log(f"== {persona} #{index}")
-                result = run_sim(tutor, lesson, persona, index, Mode.coach, run.state.max_turns, personas, on_message)
+                learner = sim_learner(persona, index, set_number)
+                result = run_sim(tutor, lesson, persona, index, Mode.coach, run.state.max_turns, personas, on_message,
+                                 start=lambda learner=learner: tutor.start(lesson, learner, Mode.coach))
                 run.state.sims.sessions.append(SimSession(persona=persona, run_index=index,
                                                           session_id=result.session_id,
                                                           stop_reason=result.stop_reason,

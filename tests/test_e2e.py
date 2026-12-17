@@ -282,6 +282,36 @@ def test_a_lesson_failing_its_structural_checks_never_runs(e2e, tmp_path):
     assert "Not run: the lesson fails its structural checks" in text and "[unknown_record]" in text
 
 
+def test_new_sessions_keep_the_earlier_set_and_run_a_new_one_with_learners_of_its_own(e2e, tmp_path):
+    folder, report = tmp_path / "run", tmp_path / "r.md"
+    assert e2e(*start_args(folder, report)).exit_code == 0  # stops for review
+    no_set = e2e("resume", folder, "--new-sessions", "--quiet")
+    assert no_set.exit_code == 1 and "No finished set of sessions to keep" in no_set.output
+    assert approve(folder).exit_code == 0 and e2e("resume", folder, "--quiet").exit_code == 0
+    run = Run.load(folder)
+    lesson = load_lesson(run.lesson_path)
+    lesson.version = 2  # the lesson edited after the first set (Q49)
+    save_lesson(lesson, run.lesson_path)
+
+    result = e2e("resume", folder, "--new-sessions", "--quiet")
+    assert result.exit_code == 0, result.output
+    state = Run.load(folder).state
+    [first] = state.earlier_sims
+    assert (first.lesson_version, state.sims.lesson_version, state.review.lesson_version) == (1, 2, 2)
+    assert len(first.sessions) == len(state.sims.sessions) == 2
+    assert not {s.session_id for s in first.sessions} & {s.session_id for s in state.sims.sessions}
+    store = TutorStore.open(run.tutor_db)
+    try:
+        learners = [store.session(s.session_id)["learner_id"] for s in [*first.sessions, *state.sims.sessions]]
+    finally:
+        store.conn.close()
+    assert learners == ["sim-passive-1", "sim-reasonable-1", "sim-passive-1-set2", "sim-reasonable-1-set2"]
+    text = report.read_text()
+    assert "; this is set 2 (lesson v2), earlier set(s) in §3." in text
+    assert "Session set 2 (lesson v2). Earlier set(s), kept in `run.json`" in text
+    assert "| Sessions, set 1 (lesson v1): the tutor |" in text and "| Sessions, set 2 (lesson v2): the tutor |" in text
+
+
 def test_resume_skips_sessions_already_run(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "run_harness", c6_harness)
     factories = fake_factories()

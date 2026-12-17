@@ -27,6 +27,7 @@ from e2e.pipeline import (
     Factories,
     Run,
     advance,
+    new_session_set,
     review_instructions,
     shown,
 )
@@ -39,6 +40,8 @@ QUIET = typer.Option(False, "--quiet", help="One line per session instead of the
 SCENARIO = typer.Argument(..., file_okay=False, help="A capture harness scenario, e.g. data/cases/pump_low_flow.")
 RUN_FOLDER = typer.Argument(..., file_okay=False, help="The run folder.")
 NEW_FOLDER = typer.Option(None, "--folder", file_okay=False, help="Run folder (default data/db/e2e/<scenario>_<time>).")
+NEW_SESSIONS = typer.Option(False, "--new-sessions",
+                            help="Keep the finished sessions and run a new set (after the lesson was edited).")
 OUT = typer.Option(None, "--out", dir_okay=False, help="Report path (default: the run's report path).")
 
 
@@ -101,10 +104,13 @@ def resume(
     folder: Path = RUN_FOLDER,
     report: Path = REPORT,
     quiet: bool = QUIET,
+    new_sessions: bool = NEW_SESSIONS,
 ) -> None:
     """Carry on a run from its first unfinished phase (after your review: the sessions and the report)."""
     try:
         r = Run.load(folder)
+        if new_sessions:
+            new_session_set(r)
     except E2EError as e:
         _fail(str(e))
     _go(r, report, quiet, refuse_unreviewed=True)

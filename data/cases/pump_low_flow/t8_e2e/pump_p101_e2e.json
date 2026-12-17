@@ -1,7 +1,7 @@
 {
   "lesson_id": "pump_p101_e2e",
   "case_id": "pump-p101",
-  "version": 1,
+  "version": 2,
   "reviewed": true,
   "key_terms": [
     "low flow",
@@ -96,32 +96,7 @@
     {
       "stage_id": "s1",
       "turning_point_record_id": "R32",
-      "released_at_start": [
-        {
-          "item_id": "s1-1",
-          "text": "One filter bed was out for media replacement.",
-          "source": "expert_testimony",
-          "confidence": "unstated",
-          "status": "active",
-          "source_record_id": "R24"
-        },
-        {
-          "item_id": "s1-2",
-          "text": "Plant demand was low.",
-          "source": "expert_testimony",
-          "confidence": "unstated",
-          "status": "active",
-          "source_record_id": "R25"
-        },
-        {
-          "item_id": "s1-3",
-          "text": "P-101 had been throttled back for days.",
-          "source": "expert_testimony",
-          "confidence": "unstated",
-          "status": "active",
-          "source_record_id": "R26"
-        }
-      ],
+      "released_at_start": [],
       "requestable_checks": [
         {
           "check_id": "s1-laser-alignment-check",
@@ -148,11 +123,16 @@
             "Pump output",
             "How much water was P-101 delivering?"
           ],
-          "result_text": "P-101 flow meter: The flow rate was about 110 m³/h.",
+          "result_text": "P-101 flow meter: The flow rate was about 110 m³/h. Plant demand was low because one filter bed was out for media replacement, and P-101 had been throttled back for days.",
           "source": "expert_testimony",
           "confidence": "unstated",
           "source_record_id": "R28",
-          "is_trigger": false
+          "is_trigger": false,
+          "more_source_record_ids": [
+            "R24",
+            "R25",
+            "R26"
+          ]
         },
         {
           "check_id": "s1-vibration-alarm-timing",
