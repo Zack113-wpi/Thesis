@@ -2,7 +2,7 @@
   "lesson_id": "pump_p101_e2e",
   "case_id": "pump-p101",
   "version": 1,
-  "reviewed": false,
+  "reviewed": true,
   "key_terms": [
     "low flow",
     "back on its curve",
@@ -155,20 +155,6 @@
           "is_trigger": false
         },
         {
-          "check_id": "s1-throttle-test",
-          "name": "Throttle test",
-          "aliases": [
-            "Vibration at different flows",
-            "Variable-flow vibration test",
-            "What vibration readings did the throttle test give?"
-          ],
-          "result_text": "Vibration during the throttle test: The reading fell to 0.9 mm/s above about 60% of design flow.",
-          "source": "documented",
-          "confidence": "unstated",
-          "source_record_id": "R18",
-          "is_trigger": false
-        },
-        {
           "check_id": "s1-vibration-alarm-timing",
           "name": "Vibration alarm timing",
           "aliases": [
@@ -227,7 +213,8 @@
         "R21",
         "R42",
         "R44",
-        "R45"
+        "R45",
+        "R18"
       ],
       "rubric": {
         "frame_before": "I was treating the vibration as a mechanical fault and checking alignment and bearings, initially about 70% sure it was shaft misalignment.",

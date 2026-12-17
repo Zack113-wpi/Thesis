@@ -204,6 +204,11 @@ def _follow_up_part(run: Run, lesson: Lesson) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
+def _now_and_then(now: int, at_compile: int, unit: str) -> str:
+    """A count in the lesson as it is now, and the compile's count when the review changed it."""
+    return f"{now} {unit}" + ("" if now == at_compile else f" ({at_compile} at the compile)")
+
+
 def combined_report(run: Run, models: ModelsConfig | None = None) -> str:
     models = models or load_models_config()
     s = run.state
@@ -232,7 +237,10 @@ def combined_report(run: Run, models: ModelsConfig | None = None) -> str:
         c = s.compile
         problems = structural_problems(run, lesson) if lesson is not None and not c.error else []
         summary.append(f"- **Lesson:** compile failed: {c.error}" if c.error else
-                       f"- **Lesson:** {c.stages} stage(s), {c.checks} checks, {c.flags} flag(s) for the reviewer; "
+                       f"- **Lesson:** {_now_and_then(len(lesson.stages) if lesson else c.stages, c.stages, 'stage(s)')}, "
+                       + _now_and_then(sum(len(st.requestable_checks) for st in lesson.stages) if lesson else c.checks,
+                                       c.checks, "checks")
+                       + f", {c.flags} flag(s) for the reviewer; "
                        f"structural checks: {len(problems) or 'all'} {'problem(s)' if problems else 'pass'} now "
                        f"({c.problems} at the compile); "
                        + ("reviewed by you." if lesson and lesson.reviewed else "not reviewed."))

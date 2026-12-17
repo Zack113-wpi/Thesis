@@ -26,6 +26,7 @@ Progress:
 - Q44 (a), Q45 (b), Q46 (b) and Q47 (a), and the smaller choices in the proposal's §5, decided 2026-12-17.
 - **T8 built 2026-12-17, stopped at the review:** 590 offline tests, 18 of them new. Report: `reports/t8_2026-12-17.md`; end-to-end report so far: `reports/t8_2026-12-17_e2e.md`; compile report: `reports/t8_compile_pump_p101_e2e.md`. Q45 (b) and Q46 (b) measured with two harness runs and kept. The end-to-end run captured C6's second turning point (H6), but its lesson fails a structural check that no edit to the lesson can fix: Q48 raised. The sessions wait for Q48 and your review. Live cost ≈ $1.09.
 - Q48 decided 2026-12-17: (a), and applied: 591 offline tests, 1 of them new. The end-to-end lesson passes its structural checks; the sessions wait for your review.
+- **T8 done 2026-12-17.** On your word the throttle test was held back and the end-to-end lesson approved; `e2e resume` ran 10 sessions: 8 reached the turning point unprompted, 2 with help; the gate blocked 0 of 121 drafts, and the leak audit judged 1 of 85 replies revealing (borderline). Combined report: `reports/t8_2026-12-17_e2e.md`; milestone report: `reports/t8_2026-12-17.md`. T8 live cost ≈ $1.85. Q49 raised: in 7 of the 10 sessions the context released at the stage start gave the new frame away.
 Deadline: 2027-05-01.
 
 ---
@@ -993,6 +994,14 @@ Recommendation: (a).
 Recommendation: (a) now; (c) after T8 with the other capture follow-ups.
 
 Result: applied 2026-12-17. The end-to-end lesson passes its structural checks and waits for your review (`reports/t8_2026-12-17.md` §8).
+
+**Q49 (raised at T8). Context released at the stage start that gives the new frame away.** In the end-to-end lesson, stage 1 opens with three context records from the capture (R24 a filter bed out, R25 low demand, R26 "P-101 had been throttled back for days"); T6's rule releases a later system context at the start of its stage. In 7 of the 10 sessions the novice's first idea was already low flow, so the turning point was tested in only 3. In the account the expert learned these on looking at the flow meter (the same answer as the flow reading). See `reports/t8_2026-12-17.md` §9 and §10.
+
+- (a) Edit this lesson: R24–R26 go with the pump flow check (its result names them), nothing is released at the stage start, and 10 new sessions run (about $0.75).
+- (b) As (a), plus a compiler rule: a later system-context record from the same answer as one of the stage's check observations goes with that check, not to the stage start (an assignment-rule change).
+- (c) Leave it; T8 ends with this run.
+
+Recommendation: (a); (b) only if another case shows the same (the T6 and T7 lessons don't).
 
 ## 10. Smaller choices I made (say if you want any changed)
 
