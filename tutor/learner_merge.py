@@ -60,6 +60,7 @@ from tutor.store import TutorStore
 from tutor.turn import Decision, Request, TurnFacts
 
 NOT_RECORDED_TEXT = "Not recorded in this case."
+CLOSE = "close"  # early_requests.available_in_stage for a closing outcome (Q43)
 
 _RECORD_TYPE = {
     ChangeType.new_hypothesis: NoviceRecordType.hypothesis,
@@ -307,9 +308,9 @@ class LearnerMerge:
         if r.kind == ReplyKind.not_recorded:
             self.store.add_unmatched(s.session_id, s.lesson_id, self.lesson.case_id, s.turn, s.stage_id,
                                      req.record_id, req.query, r.best_check_id, r.best_score)
-        elif r.kind == ReplyKind.not_available:
-            stage = next(st.stage_id for st in self.lesson.stages
-                         if any(c.check_id == r.check_ids[0] for c in st.requestable_checks))
+        elif r.kind == ReplyKind.not_available:  # a later stage's check (Q12) or a closing outcome (Q43)
+            stage = next((st.stage_id for st in self.lesson.stages
+                          if any(c.check_id == r.check_ids[0] for c in st.requestable_checks)), CLOSE)
             self.store.add_early_request(s.session_id, s.turn, s.stage_id, req.record_id, req.query,
                                          r.check_ids[0], stage)
 
@@ -351,9 +352,11 @@ class LearnerMerge:
             self._set_key("hint_level", s.stage_id, decision.new_hint_level, cause)
         if decision.release_ids:
             self._append("released_ids", decision.release_ids, cause)
-            # a check result shown by a modeling step closes the novice's pending requests for it
-            for check_id in (i for i in decision.release_ids if i in self._check_ids):
-                self.ledger.result_released(check_id, s.turn)
+            # a check result shown by a modeling step, or a closing outcome shown by the close (Q43),
+            # closes the novice's pending requests for it
+            outcomes = set(self.lesson.closing.outcome_ids)
+            for item_id in (i for i in decision.release_ids if i in self._check_ids or i in outcomes):
+                self.ledger.result_released(item_id, s.turn)
         if decision.next_stage:
             self._next_stage(cause)
         if decision.new_phase is not None:

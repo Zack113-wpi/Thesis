@@ -91,9 +91,9 @@ def full_run(tmp_path, capture_db, lesson, persona="reasonable"):
 # ---------------------------------------------------------------------------
 
 
-def test_the_four_spec_personas_load_and_are_domain_free():
+def test_the_personas_load_and_are_domain_free():
     personas = load_personas()
-    assert list(personas) == ["reasonable", "anchored", "answer_seeker", "passive"]
+    assert list(personas) == ["reasonable", "anchored", "answer_seeker", "passive", "struggling"]  # + Q42 b
     assert all(len(text) > 100 for text in personas.values())
     # Generic across domains: nothing from the mock case (or pumps at all) in the personas or the prompt.
     prompt = load_prompt(SIM)

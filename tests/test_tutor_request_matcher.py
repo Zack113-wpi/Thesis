@@ -6,7 +6,9 @@
 - its picks become a result, a menu, "not available at this point" or "not recorded";
 - an ID that is not a candidate is retried, and two failures fall back to the embedding rule;
 - `request_matcher: embedding` keeps the T3 handler;
-- in a session it gets the novice's message and runs outside the turn's transaction.
+- in a session it gets the novice's message and runs outside the turn's transaction;
+- Q43: it also sees the lesson's closing outcomes, with their text; an outcome pick is "not available
+  at this point" and an `early_requests` row, and the close then answers the request.
 """
 
 from __future__ import annotations
@@ -23,7 +25,13 @@ from core.llm import LLMClient
 from core.model_config import load_models_config
 from tests.fakes import FakeBackend
 from tests.test_tutor_agents import Fake
-from tests.test_tutor_core import frame_and_commit
+from tests.test_tutor_core import (
+    frame_and_commit,
+    main_script,
+    main_script_rest,
+    records,
+    run,
+)
 from tests.tutor_fixture import (
     LESSON_FILE,
     StubEmbedder,
@@ -59,11 +67,14 @@ def conn():
     return connect(":memory:")
 
 
-def handler_with(lesson, cfg, conn, *picks, **cfg_update):
+OUTCOME = "Vibration stayed under 1.0 mm/s through the 24-hour check."
+
+
+def handler_with(lesson, cfg, conn, *picks, outcomes=None, **cfg_update):
     fake = FakeBackend({AGENT: list(picks)})
     llm = LLMClient(load_models_config(), CallLogger(conn), fake, retries=cfg.validation_retries)
     c = cfg.model_copy(update=cfg_update)
-    return RequestHandler(lesson, c, StubEmbedder(lesson, SCORES), RequestMatcher(llm)), fake
+    return RequestHandler(lesson, c, StubEmbedder(lesson, SCORES), RequestMatcher(llm), outcomes=outcomes), fake
 
 
 def pick(*ids, reason="test"):
@@ -167,5 +178,79 @@ def test_a_session_passes_the_message_and_logs_the_match(lesson, cfg, reader):
     assert [(h["kind"], h["matched_by"]) for h in replies] == [("not_recorded", "llm"), ("result", "llm")]
     rows = CallLogger(store.conn).rows(AGENT)
     assert [json.loads(c["context"])["turn"] for c in rows] == [3, 4]
-    assert json.loads(rows[1]["context"])["candidates"] == ["s1-spectrum", "s2-throttle-test", "s1-listen"]
+    # the top 3 checks, then the closing outcome (Q43)
+    assert json.loads(rows[1]["context"])["candidates"] == ["s1-spectrum", "s2-throttle-test", "s1-listen", "R33"]
     assert "What does the vibration look like?" in user_message(fake.calls_for(AGENT)[1])
+
+
+# ---------------------------------------------------------------------------
+# Q43: closing outcomes
+# ---------------------------------------------------------------------------
+
+
+def test_the_matcher_sees_the_closing_outcomes_with_their_text(lesson, cfg, conn):
+    assert lesson.closing.outcome_ids == ["R33"]
+    handler, fake = handler_with(lesson, cfg, conn, pick(), outcomes={"R33": OUTCOME, "R34": "not an outcome"})
+    handler.match(VIBRATION, 0, VIBRATION)
+    text = user_message(fake.calls_for(AGENT)[0])
+    assert f"Outcomes (shown only at the end of the case):\n- R33: {OUTCOME}" in text
+    assert "R34" not in text  # only the lesson's closing outcome_ids
+
+
+def test_without_outcomes_the_matcher_is_told_there_are_none(lesson, cfg, conn):
+    handler, fake = handler_with(lesson, cfg, conn, pick())
+    handler.match(VIBRATION, 0, VIBRATION)
+    assert "Outcomes (shown only at the end of the case):\n(none)" in user_message(fake.calls_for(AGENT)[0])
+
+
+@pytest.mark.parametrize("ids, stage, kind, check_ids", [
+    (("R33",), 0, ReplyKind.not_available, ("R33",)),
+    (("R33",), 1, ReplyKind.not_available, ("R33",)),  # in the last stage too: only the close shows it
+    (("R33", "s1-listen"), 0, ReplyKind.not_available, ("R33",)),  # first pick
+    (("s1-listen", "R33"), 0, ReplyKind.result, ("s1-listen",)),
+    (("s1-spectrum", "R33", "s1-listen"), 0, ReplyKind.menu, ("s1-spectrum", "s1-listen")),  # menus are checks only
+])
+def test_an_outcome_pick_is_not_available(lesson, cfg, conn, ids, stage, kind, check_ids):
+    handler, _ = handler_with(lesson, cfg, conn, pick(*ids), outcomes={"R33": OUTCOME})
+    r = handler.match(VIBRATION, stage, VIBRATION)
+    assert (r.kind, r.check_ids, r.matched_by) == (kind, check_ids, "llm")
+
+
+def test_an_outcome_is_never_matched_without_the_matcher(lesson, cfg, conn):
+    handler, _ = handler_with(lesson, cfg, conn, request_matcher="embedding", outcomes={"R33": OUTCOME})
+    assert handler.match(OUTCOME, 1).kind == ReplyKind.not_recorded  # even its own text: no names to match
+
+
+def test_a_session_answers_an_outcome_request_with_not_available_and_closes_it_at_the_close(lesson, cfg, reader):
+    store = TutorStore(connect(":memory:"))
+    fake = Fake({AGENT: [pick("R33")]})
+    llm = LLMClient(load_models_config(), CallLogger(store.conn), fake, retries=cfg.validation_retries)
+    sess, _ = TutorSession.start(store, lesson, reader, cfg, "L1", llm=llm, embedder=StubEmbedder(lesson, SCORES),
+                                 leak_embedder=CachedEmbedder(HashingEmbedder(), store.conn))
+    script = main_script()
+    run(sess, script[:4])  # framed and committed
+    r = sess.step("Did the fix hold overnight?",
+                  out("request_check", request("whether the fix held overnight", target="N1")))
+    assert r.moves == ["not_recorded"]  # the move that carries "not available" replies (Q12)
+    assert '"whether the fix held overnight" → Not available at this point.' in r.context.text
+    [early] = store.early_requests(sess.session_id)
+    assert (early["check_id"], early["available_in_stage"], early["check_query"]) == (
+        "R33", "close", "whether the fix held overnight")
+    assert store.unmatched(sess.session_id) == []
+    record = reader.get_records(["R33"])[0]
+    assert f"- R33: {record.content}" in user_message(fake.calls_for(AGENT)[0])
+    [item] = [i for i in sess.merge.ledger.open_items() if i.kind.value == "check_request"]
+    assert item.related_ids == ["R33"]
+
+    run(sess, script[4:])
+    run(sess, main_script_rest(records(sess, "hypothesis")[0].record_id))
+    assert sess.state.ended
+    assert [i for i in sess.merge.ledger.open_items() if i.kind.value == "check_request"] == []
+    closed = store.conn.execute(
+        "SELECT e.turn, e.reason FROM ledger_events e JOIN ledger_items i USING (item_id) "
+        "WHERE i.item_id = ? AND e.event = 'closed'", (item.item_id,)).fetchone()
+    assert closed["reason"] == "result for R33 returned"
+    close_turn = next(d["turn"] for d in store.conn.execute(
+        "SELECT turn, moves_json FROM policy_decisions WHERE session_id = ?", (sess.session_id,))
+        if '"close"' in d["moves_json"])
+    assert closed["turn"] == close_turn

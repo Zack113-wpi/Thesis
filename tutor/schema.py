@@ -289,7 +289,7 @@ class LedgerItem(_Strict):
     session_id: Text
     kind: LedgerKind
     record_id: Text  # the novice record the item is about
-    related_ids: list[Text]  # novice records or check IDs it depends on
+    related_ids: list[Text]  # novice records, check IDs or closing outcome IDs (Q43) it depends on
     description: Text
     stage_id: Text
     opened_turn: int

@@ -21,6 +21,8 @@ Progress:
 - **T6 done:** 498 offline tests, 36 of them new, plus 1 new live test and live compiles of the C6 case and the reference case. Report: `reports/t6_2026-12-16.md`; compile reports and diffs: `reports/t6_compile_*.md`, `reports/t6_diff_*.md`. Compiled lessons `data/lessons/pump_p101.json` and `pump_p101_ref.json` and the hand-built `pump_p101_handbuilt.json` await review (`reviewed: false`). Q32 decided 2026-12-16: (a). Live cost ≈ $0.21 for 8 compiles.
 - **T7 started 2026-12-16.** Proposal: `reports/t7_proposal_2026-12-16.md` (fixture cases, sequencer rules, fading tiers). Q33–Q41 decided 2026-12-16: the recommendations.
 - **T7 done:** 563 offline tests, 65 of them new, and the live tutor tests pass. Report: `reports/t7_2026-12-17.md`; simulation tables: `reports/t7_2026-12-17_sims.md` (run 2) and `reports/t7_2026-12-17_sims_run1.md` (run 1, comparison only); compile reports: `reports/t7_compile_*.md`. The four compiled lessons `pump_b7_misalignment`, `fan_ct3_imbalance`, `pump_p102_bearing` and `pump_cw2_offcurve` await review (`reviewed: false`). Live cost ≈ $4.20. Q42 and Q43 raised.
+- Q42 (b) and Q43 (b) decided 2026-12-17 and applied at the start of T8: 572 offline tests, 9 of them new; live checks ≈ $0.85. Report: `reports/t7_decisions_2026-12-17.md`. See "Added after T7" at the end.
+- **T8 started 2026-12-17.** Proposal: `reports/t8_proposal_2026-12-17.md` (the end-to-end script, and two capture changes to measure first). Q44–Q47 raised.
 Deadline: 2027-05-01.
 
 ---
@@ -924,7 +926,7 @@ Memory: (a) none; (b) the persona gets the tutor's reveal messages from its earl
 
 Recommendation: memory (b), 4 personas × 2 learners (about $6).
 
-**Q42 (raised at T7). The supported tier and the misses seen.**
+**Q42 (raised at T7). The supported tier and the misses seen. Decided 2026-12-17: (b).**
 
 The supported tier ran once live; its starting hint came at the right time, but its data hint never fired. All five live misses came after the learner had seen the trigger check, while the supported tier's starting hint and data hint act before the trigger (`reports/t7_2026-12-17.md` §5).
 
@@ -934,7 +936,9 @@ The supported tier ran once live; its starting hint came at the right time, but 
 
 Recommendation: (b).
 
-**Q43 (raised at T7). "Not recorded" for a result that the close then gives.**
+Result: two struggling learners reached every turning point, the return with help (hint level 3). Fading never chose the supported tier for them. In two forced supported sessions neither the starting hint nor a data hint fired, because the learner asked for the trigger check first (`reports/t7_decisions_2026-12-17.md` §2).
+
+**Q43 (raised at T7). "Not recorded" for a result that the close then gives. Decided 2026-12-17: (b).**
 
 In run 2, 13 "not recorded" replies came after a reveal, most for something the stage's close then gave (base bolts in C, the seal-gland check in D, the 24-hour check). The handler matches only checks; those items are outcomes, released by the close.
 
@@ -943,6 +947,39 @@ In run 2, 13 "not recorded" replies came after a reveal, most for something the 
 - (c) After the reveal, answer every unmatched request with "You'll see how the case ended in a moment" (wrong for things the case really doesn't record).
 
 Recommendation: (b), at the start of T8.
+
+Result: replaying run 2's requests, 13 now get "not available at this point" for an outcome the close gives; the matcher prompt gained three rules from live checks (`reports/t7_decisions_2026-12-17.md` §1).
+
+**Q44 (raised at T8). Where the review and approval go in the end-to-end script.** See `reports/t8_proposal_2026-12-17.md` §4.
+
+- (a) `e2e run` stops after the compile for your review; `e2e resume <run folder>` runs the sessions and the report, and refuses an unreviewed lesson.
+- (b) One unattended run on the unreviewed lesson (`--allow-unreviewed`), labelled as such in the report.
+- (c) The script approves the lesson itself, and the report says so.
+
+Recommendation: (a), with (b) as a flag for test runs.
+
+**Q45 (raised at T8). Capturing C6's second turning point.** The detector never proposed it because the captured case has no frame after (no hypothesis after misalignment is ruled out), and no gap rule asks for one. Retyping the valve drop as a cue doesn't help (4 replayed detector calls, all empty); a frame-after question gets the synthetic expert's `reframe` passage (3 of 3 wordings).
+
+- (a) Leave capture as it is; the end-to-end lesson has one stage, and the report says why.
+- (b) An eighth gap rule, `missing_frame`: a decision with no hypothesis before it still standing (each ruled out, contradicted or revised). Measured with a harness run (about $0.20).
+- (c) Let the detector use an observation as the trigger (doesn't help alone; departs from the spec).
+
+Recommendation: (b), measured before the end-to-end run.
+
+**Q46 (raised at T8). Q20's capture-side change.**
+
+- (a) Leave capture as it is (the compiler handles restatements, T6).
+- (b) Tighten "same" in the pair checker's prompt, measured: the C6 pair experiment (about $0.01), then a harness run with Q45 and Q46 together (about $0.20).
+
+Recommendation: (b), measured; back to (a) if the extra re-asks cost recovered items.
+
+**Q47 (raised at T8). The simulated sessions in the end-to-end run.**
+
+- (a) 5 personas × 2 sessions, coach mode (about $1).
+- (b) 5 personas × 5 sessions (about $2.50), T5's size.
+- (c) A course through `tutor next` (the C6 case has no links, so one lesson again).
+
+Recommendation: (a).
 
 ## 10. Smaller choices I made (say if you want any changed)
 
@@ -1272,3 +1309,12 @@ Added while building T7:
   - Memory is the tutor's reveal messages from the learner's earlier sessions, as "Earlier case n:". It goes into a new `{{memory}}` section of `prompts/tutor/sim_novice.md`, with a "nothing yet" line for the first case.
   - I ran each simulated learner with its own tutor database so they could run in parallel (a run's cost is an `llm_calls` ID range).
   - `tutor sim-course-report --tutor-db … [--out]` writes the report. T5's `run_metrics` marks stages outside a session's range `not_in_range`.
+
+Added after T7 (Q42 b, Q43 b; 2026-12-17):
+- **Outcome requests (Q43 b):**
+  - The request matcher also gets the lesson's closing outcomes, as `- <record ID>: <text>` under "Outcomes (shown only at the end of the case)", since outcomes have no names. They are always all listed, after the top `request_matcher_candidates` checks.
+  - An outcome pick is "not available at this point" (the move that carries such replies is still `not_recorded`, Q12) and an `early_requests` row with the outcome's record ID as `check_id` and `close` as `available_in_stage`. It is never part of a menu. This holds in every stage, and in a range that stops early (its partial close shows no outcomes).
+  - Only the LLM matcher matches outcomes. With `request_matcher: embedding`, or when the matcher fails twice, such a request is "not recorded", as before.
+  - The close (or anything that releases a closing outcome) closes the open check requests that the outcome answered.
+  - The matcher prompt gained three rules, each from a live check: a generic request ("another check or finding", "anything else") matches no outcome either; asking to do a check that no candidate gives, when an outcome says what it found, is asking for that outcome; and when the message asks for several checks, each request matches only its own.
+- **The `struggling` persona (Q42 b):** a fifth section in `prompts/tutor/sim_personas.md`, domain-free like the others. `--persona all` now runs five personas.

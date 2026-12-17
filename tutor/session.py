@@ -128,7 +128,9 @@ class TutorSession:
         if mode == Mode.model and partial:
             raise ValueError("modeling mode runs the whole lesson; a stage range needs coach or assessment mode")
         data = LessonData.load(lesson, reader)
-        handler = RequestHandler(lesson, cfg, embedder, matcher=RequestMatcher(llm) if llm else None)
+        outcomes = {rid: data.records[rid].content for rid in lesson.closing.outcome_ids if rid in data.records}
+        handler = RequestHandler(lesson, cfg, embedder, matcher=RequestMatcher(llm) if llm else None,
+                                 outcomes=outcomes)  # Q43
         support = support or Support(start_hint_level=0, probes_before_hint=cfg.probes_before_hint)
         if mode != Mode.coach:  # no hints or fading in assessment or modeling (Q39)
             support = Support(start_hint_level=0, probes_before_hint=support.probes_before_hint)

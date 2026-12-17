@@ -227,7 +227,8 @@ CREATE TABLE IF NOT EXISTS unmatched_requests (
 );
 
 -- Q12: a later stage's check asked for early. Kept apart from unmatched_requests, so it does not
--- become a false capture follow-up.
+-- become a false capture follow-up. Q43: also a closing outcome asked for before the close; then
+-- check_id is the outcome's record ID and available_in_stage is 'close'.
 CREATE TABLE IF NOT EXISTS early_requests (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id         TEXT NOT NULL REFERENCES sessions(session_id),
