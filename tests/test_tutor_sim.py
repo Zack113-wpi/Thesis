@@ -29,7 +29,14 @@ from tutor.lesson import load_lesson
 from tutor.runtime import build_tutor
 from tutor.schema import Mode
 from tutor.sim import AGENT as SIM
-from tutor.sim import SimNoviceOutput, _check, load_personas, run_sim, transcript
+from tutor.sim import (
+    NO_MEMORY,
+    SimNoviceOutput,
+    _check,
+    load_personas,
+    run_sim,
+    transcript,
+)
 from tutor.sim_report import audit_run, format_report, run_metrics, states_by_turn
 from tutor.store import TutorStore
 
@@ -93,7 +100,7 @@ def test_the_four_spec_personas_load_and_are_domain_free():
     words = re.compile(r"\b(pump|bearing|valve|flow|coupling|alignment|recirculation|vibration)\w*", re.IGNORECASE)
     for text in [*personas.values(), prompt.system, prompt.user]:
         assert not words.search(text), words.search(text)
-    assert prompt.placeholders() == {"persona", "transcript"}
+    assert prompt.placeholders() == {"persona", "transcript", "memory"}  # memory: T7 (Q41 b)
 
 
 def test_message_check_rejects_labels_and_overlong_messages():
@@ -120,7 +127,8 @@ def test_the_simulated_novice_sees_only_its_persona_and_the_conversation(tmp_pat
     assert len(calls) == 17
     for k, call in enumerate(calls):
         # Call k is made after tutor reply k: exactly the persona and the k+1 replies and k messages so far.
-        expected = prompt.render({"persona": persona, "transcript": transcript(rows[: 2 * k + 1])})
+        expected = prompt.render({"persona": persona, "transcript": transcript(rows[: 2 * k + 1]),
+                                  "memory": NO_MEMORY})
         assert call["messages"] == expected
     # Nothing from the case reaches the simulated novice except through the tutor's replies (which here
     # only name their moves): no record text, no record or item IDs.

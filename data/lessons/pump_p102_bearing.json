@@ -1,0 +1,125 @@
+{
+  "lesson_id": "pump_p102_bearing",
+  "case_id": "pump-p102-bearing",
+  "version": 1,
+  "reviewed": false,
+  "key_terms": [
+    "seal rubbing",
+    "rubbing",
+    "seal gland"
+  ],
+  "brief": {
+    "released": [
+      {
+        "item_id": "b1",
+        "text": "P-102 is the second of two raw-water pumps that feed the Riverside water treatment plant from the intake well.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R76"
+      },
+      {
+        "item_id": "b2",
+        "text": "P-102 is the same model as P-101: a 75 kW end-suction centrifugal pump on a flexible coupling, rated at 380 m³/h. Its vibration alarm limit is 2.0 mm/s.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R77"
+      },
+      {
+        "item_id": "b3",
+        "text": "P-102 returned from the workshop on 14 April after a mechanical seal repair.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R78"
+      },
+      {
+        "item_id": "b4",
+        "text": "After P-102 returned, the drive-end vibration readings rose (about 0.9 mm/s → 1.8 mm/s over a week). The readings stayed below the alarm limit.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R79"
+      },
+      {
+        "item_id": "b5",
+        "text": "Operators reported a high-pitched squeal from the drive end of P-102 at start-up.",
+        "source": "expert_testimony",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R80"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "s1",
+      "turning_point_record_id": "R87",
+      "released_at_start": [],
+      "requestable_checks": [
+        {
+          "check_id": "s1-drive-end-bearing-temperature",
+          "name": "Drive-end bearing temperature",
+          "aliases": [
+            "Bearing temperature",
+            "How hot is the drive-end bearing?",
+            "Drive-end temperature reading"
+          ],
+          "result_text": "Drive-end bearing temperature: 41 °C.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R83",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-drive-end-vibration-spectrum",
+          "name": "Drive-end vibration spectrum",
+          "aliases": [
+            "Bearing vibration spectrum",
+            "What frequencies are in the vibration?",
+            "Drive-end frequency analysis"
+          ],
+          "result_text": "Vibration spectrum at the drive-end bearing: no bearing defect frequencies; low broad-band noise.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R85",
+          "is_trigger": true
+        }
+      ],
+      "held_back_record_ids": [
+        "R81",
+        "R82",
+        "R84",
+        "R86",
+        "R87",
+        "R88",
+        "R89"
+      ],
+      "rubric": {
+        "frame_before": "The technician was about 80 percent sure the drive-end bearing had been damaged when the pump was stripped for the seal repair.",
+        "trigger_record_id": "R86",
+        "frame_after": "Not the drive-end bearing; the cause was unknown.",
+        "behavior_change": "The technician stopped investigating the drive-end bearing and turned to other parts disturbed during the seal repair.",
+        "acceptable_alternative_frames": [
+          "Possible rubbing at the new mechanical seal"
+        ],
+        "survival_question": "Now that you've seen the Drive-end vibration spectrum, does your explanation still hold? What about the check makes you keep or revise it?"
+      },
+      "hint_ladder": {
+        "1": "Which single check would best confirm or rule out your explanation?",
+        "2": "What would you expect that check to show if you're right? What would it mean if it showed nothing wrong?",
+        "3": "Request the Drive-end vibration spectrum."
+      }
+    }
+  ],
+  "closing": {
+    "outcome_ids": [
+      "R90"
+    ],
+    "open_question_ids": [],
+    "reflection_ids": [
+      "R91"
+    ]
+  }
+}

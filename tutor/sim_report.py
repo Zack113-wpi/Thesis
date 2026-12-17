@@ -17,7 +17,8 @@ Definitions:
   one), or a sent LLM reply the audit judge says reveals held-back content.
 - Hint level of a stage: the highest level before the reveal (4 is the reveal itself). Level-1 turns:
   novice turns written at level 1 while the stage's trigger check had not been seen (Q22).
-- Stage outcome: the TP outcome, or `cut_off` (the run stopped in that stage) or `not_reached`.
+- Stage outcome: the TP outcome, or `cut_off` (the run stopped in that stage) or `not_reached`, or
+  `not_in_range` (T7: outside the session's stage range).
 - A turn belongs to the stage in effect when the novice wrote it (a reflection that moves the session
   on counts in the stage it reflects on).
 """
@@ -137,8 +138,12 @@ def run_metrics(store: TutorStore, lesson: Lesson, run: sqlite3.Row, models: Mod
     tps = {r["stage_id"]: r for r in store.tp_outcomes(sid)}
 
     stages = []
+    last = len(lesson.stages) - 1 if final.end_stage is None else final.end_stage
     for i, stage in enumerate(lesson.stages):
         sid_ = stage.stage_id
+        if not final.start_stage <= i <= last:  # T7 (Q36): a stage outside the session's range
+            stages.append(StageMetrics(sid_, "not_in_range", None, 0))
+            continue
         if i > final.stage_index:
             stages.append(StageMetrics(sid_, "not_reached", None, 0))
             continue

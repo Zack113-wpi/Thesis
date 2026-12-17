@@ -1,0 +1,15 @@
+# Course file (T7, Q35 (a)): the lessons `tutor next` chooses from, one per case, in pool order.
+# The sequencer finds concepts (cases joined by similar_to / differs_from links), each concept's
+# anchor turning point and its plan from the capture database's links (tutor/sequencer.py).
+#
+# The anchor case uses the hand-built mock lesson. The other four are compiled (T7) from the invented
+# fixture cases in data/cases/t7/; load them with
+#   capture load-case-set data/cases/t7/case_set.yaml --db data/db/t7_capture.db
+course_id: pump-low-flow
+title: Pump vibration and low flow
+lessons:
+  - pump_low_flow_mock
+  - pump_b7_misalignment
+  - fan_ct3_imbalance
+  - pump_p102_bearing
+  - pump_cw2_offcurve

@@ -1,0 +1,147 @@
+{
+  "lesson_id": "pump_cw2_offcurve",
+  "case_id": "pump-cw2-offcurve",
+  "version": 1,
+  "reviewed": false,
+  "key_terms": [
+    "hydraulic problem",
+    "low-flow operation",
+    "low flow",
+    "too little flow",
+    "too far back",
+    "back on its curve",
+    "minimum flow",
+    "closed bypass valve",
+    "bypass closure",
+    "minimum-flow bypass",
+    "reopen the bypass",
+    "bypass valve reopened",
+    "variable-speed drive",
+    "VSD"
+  ],
+  "brief": {
+    "released": [
+      {
+        "item_id": "b1",
+        "text": "CW-2 is one of two chilled-water pumps serving Harbour House, a nine-storey office building.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R92"
+      },
+      {
+        "item_id": "b2",
+        "text": "CW-2 is a 30 kW fixed-speed end-suction centrifugal pump rated at 150 m³/h. The air-handling units' control valves throttle chilled-water flow to match building demand.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R93"
+      },
+      {
+        "item_id": "b3",
+        "text": "The vibration alarm limit on CW-2 is 2.8 mm/s.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R94"
+      },
+      {
+        "item_id": "b4",
+        "text": "In late August, a contractor changed the chilled-water controls as part of an energy-saving effort.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R95"
+      },
+      {
+        "item_id": "b5",
+        "text": "From the first week of September, CW-2's vibration alarm pattern was: alarms most nights, about 00:30-05:00, cleared by morning.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R96"
+      },
+      {
+        "item_id": "b6",
+        "text": "The night security guard reported a rumbling noise from the plant room.",
+        "source": "expert_testimony",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R97"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "s1",
+      "turning_point_record_id": "R104",
+      "released_at_start": [],
+      "requestable_checks": [
+        {
+          "check_id": "s1-bearing-temperature-check",
+          "name": "Bearing temperature check",
+          "aliases": [
+            "Bearing temperatures",
+            "Temperature at each pump end",
+            "How warm were the bearings during the alarm?"
+          ],
+          "result_text": "Bearing temperatures during a night alarm: 38 °C at both ends.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R100",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-vibration-and-demand-trends",
+          "name": "Vibration and demand trends",
+          "aliases": [
+            "BMS trend review",
+            "Two-week vibration and load history",
+            "Can I see vibration alongside chilled-water demand?"
+          ],
+          "result_text": "Two-week BMS trends for vibration and chilled-water demand: vibration high whenever demand under about 30 % of design; normal above. Vibration rose each evening as demand fell and dropped each morning as demand rose.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R102",
+          "is_trigger": true
+        }
+      ],
+      "held_back_record_ids": [
+        "R98",
+        "R99",
+        "R101",
+        "R103",
+        "R104",
+        "R105",
+        "R106",
+        "R107",
+        "R108"
+      ],
+      "rubric": {
+        "frame_before": "The technician suspected worn bearings in the twelve-year-old pump.",
+        "trigger_record_id": "R103",
+        "frame_after": "It was a hydraulic problem. At night, with most of the control valves shut, the pump was running too far back on its curve.",
+        "behavior_change": "The technician stopped looking at the bearings and investigated what had changed in the chilled-water flow.",
+        "acceptable_alternative_frames": [
+          "A recent controls change reduced overnight circulation through the pump.",
+          "The fixed-speed pump was mismatched to the building’s overnight demand."
+        ],
+        "survival_question": "After seeing the Vibration and demand trends, does your explanation still hold? What in the check makes you keep or revise it?"
+      },
+      "hint_ladder": {
+        "1": "Which single check would best confirm or rule out your explanation?",
+        "2": "What would you expect that check to show if your explanation is right, and what would it mean if the check showed nothing wrong?",
+        "3": "Take a look at the Vibration and demand trends check."
+      }
+    }
+  ],
+  "closing": {
+    "outcome_ids": [
+      "R109"
+    ],
+    "open_question_ids": [],
+    "reflection_ids": [
+      "R110"
+    ]
+  }
+}

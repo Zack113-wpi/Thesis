@@ -105,17 +105,25 @@ class LearnerMerge:
     # -- session start -------------------------------------------------------------
 
     @classmethod
-    def start(cls, store: TutorStore, lesson: Lesson, learner_id: str, mode: Mode, support: Support) -> LearnerMerge:
+    def start(cls, store: TutorStore, lesson: Lesson, learner_id: str, mode: Mode, support: Support,
+              start_stage: int = 0, end_stage: int | None = None, cross_case: bool = False) -> LearnerMerge:
+        """`start_stage`/`end_stage` (Q36) and `cross_case` (Q37) are the sequencer's session options."""
+        last = len(lesson.stages) - 1
+        if not 0 <= start_stage <= last or (end_stage is not None and not start_stage <= end_stage <= last):
+            raise ValueError(f"stage range {start_stage}..{end_stage} is outside the lesson's stages 0..{last}")
+        if end_stage == last:
+            end_stage = None
         session_id = store.add_session(learner_id, lesson.lesson_id, lesson.version, lesson.case_id, mode.value)
-        first = lesson.stages[0]
+        first = lesson.stages[start_stage]
         state = LearnerState(
             session_id=session_id, learner_id=learner_id, lesson_id=lesson.lesson_id, mode=mode, turn=0,
-            stage_index=0, stage_id=first.stage_id, phase=Phase.brief, committed=False,
+            stage_index=start_stage, stage_id=first.stage_id, phase=Phase.brief, committed=False,
             hint_level={s.stage_id: support.start_hint_level for s in lesson.stages},
             unproductive_count=0, investigate_turns=0, trigger_seen=False, survival_answered=False,
             survival_committed=False, released_ids=[], cited_ids=[], check_requests=[],
             stage_checks={s.stage_id: [] for s in lesson.stages}, held_request_ids=[], reframe_turn={},
-            reframe_hint_level={}, tp_outcomes={}, revealed_stages=[], support=support, ended=False)
+            reframe_hint_level={}, tp_outcomes={}, revealed_stages=[], support=support, ended=False,
+            start_stage=start_stage, end_stage=end_stage, cross_case=cross_case)
         for field, value in state.model_dump(mode="json").items():
             store.log_state_change(session_id, 0, field, None, value, "start")
         store.save_state(state)
@@ -322,6 +330,8 @@ class LearnerMerge:
         if decision.release_trigger_as_hint:
             trigger = next(c for c in stage.requestable_checks if c.is_trigger)
             self._release_result(trigger.check_id, None, msg_id, cause)
+        if decision.hint_check_id is not None:  # T7 (Q40 2): a level-1 data hint
+            self._release_result(decision.hint_check_id, None, msg_id, cause)
         if decision.trigger_seen:
             self._set("trigger_seen", True, cause)
         if decision.reset_unproductive:

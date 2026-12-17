@@ -66,6 +66,7 @@ class Decision:
     new_phase: Phase | None = None
     new_hint_level: int | None = None
     release_trigger_as_hint: bool = False  # hint level 3 releases the trigger check
+    hint_check_id: str | None = None  # T7 (Q40 2): a level-1 data hint releases this check's result
     trigger_seen: bool = False
     reset_unproductive: bool = False
     deflect_question_ids: list[str] = field(default_factory=list)

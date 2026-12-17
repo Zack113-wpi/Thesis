@@ -1,0 +1,125 @@
+# T7 fixture (invented, not captured from an expert): a remedial case for the P-101 reference case's
+# first turning point.
+#
+# The sister pump at the same plant: the favoured cause (a bearing damaged in a repair) is dropped
+# when its checks come back normal, and the cause is unknown for a while. Loaded by
+# `capture load-case-set data/cases/t7/case_set.yaml`; records hand-extracted from pump_p102_account.md.
+
+case_id: pump-p102-bearing
+inputs:
+  - kind: document
+    text_file: data/cases/t7/pump_p102_account.md
+    records:
+      - temp_id: d1
+        item_type: system_context
+        content: P-102 is the second of the two raw-water pumps that feed the Riverside water treatment plant from the intake well.
+        source: documented
+        context_tags: [P-102, raw-water pumps]
+      - temp_id: d2
+        item_type: system_context
+        content: P-102 is the same model as P-101, a 75 kW end-suction centrifugal pump on a flexible coupling, rated at 380 m³/h. Its vibration alarm limit is 2.0 mm/s.
+        source: documented
+        context_tags: [P-102, coupling, condition monitoring]
+      - temp_id: d3
+        item_type: observation
+        content: P-102 came back from the workshop on 14 April after a mechanical seal repair.
+        event_time: "2026-04-14"
+        source: documented
+        context_tags: [P-102, mechanical seal, maintenance history]
+      - temp_id: d4
+        item_type: observation
+        content: Over the week after it came back, drive-end vibration on P-102 rose from about 0.9 to 1.8 mm/s, still under the alarm limit.
+        raw_value: about 0.9 mm/s → 1.8 mm/s over a week
+        event_time: "2026-04-21"
+        source: documented
+        context_tags: [P-102, drive-end bearing, vibration]
+      - temp_id: d5
+        item_type: observation
+        content: Operators reported a high-pitched squeal from the drive end of P-102 at start-up.
+        event_time: "2026-04-21"
+        source: expert_testimony
+        context_tags: [P-102, noise]
+      - temp_id: d6
+        item_type: hypothesis
+        content: The drive-end bearing had been damaged when the pump was stripped for the seal repair. The technician was "maybe 80 percent" sure.
+        event_time: "2026-04-22T08:00"
+        source: expert_testimony
+        confidence: medium
+        context_tags: [P-102, drive-end bearing]
+        relations:
+          - {type: led_to, target: d7, note: "A damaged bearing runs hot, so the technician checked its temperature."}
+          - {type: led_to, target: d9, note: "A damaged bearing shows its defect frequencies, so the technician took a spectrum."}
+      - temp_id: d7
+        item_type: action
+        content: The technician measured the drive-end bearing temperature.
+        event_time: "2026-04-22T08:30"
+        source: expert_testimony
+        context_tags: [P-102, drive-end bearing, temperature]
+        relations:
+          - {type: led_to, target: d8, note: "The reading this check gave."}
+      - temp_id: d8
+        item_type: observation
+        content: The drive-end bearing temperature was 41 °C, normal for this pump.
+        raw_value: 41 °C
+        event_time: "2026-04-22T08:30"
+        source: documented
+        context_tags: [P-102, drive-end bearing, temperature]
+      - temp_id: d9
+        item_type: action
+        content: The technician took a vibration spectrum at the drive-end bearing.
+        event_time: "2026-04-22T09:00"
+        source: expert_testimony
+        context_tags: [P-102, drive-end bearing, vibration spectrum]
+        relations:
+          - {type: led_to, target: d10, note: "The reading this check gave."}
+      - temp_id: d10
+        item_type: observation
+        content: The spectrum showed no bearing defect frequencies, only a little broad-band noise.
+        raw_value: no bearing defect frequencies; low broad-band noise
+        event_time: "2026-04-22T09:00"
+        source: documented
+        context_tags: [P-102, drive-end bearing, vibration spectrum]
+        relations:
+          - {type: supports, target: d11, note: "A clean spectrum is why the bearing idea fell apart."}
+      - temp_id: d11
+        item_type: cue
+        content: The spectrum was clean of bearing defect frequencies.
+        event_time: "2026-04-22T09:00"
+        source: expert_testimony
+        context_tags: [P-102, vibration spectrum]
+        relations:
+          - {type: rules_out, target: d6, note: "A damaged bearing would show its defect frequencies."}
+      - temp_id: d12
+        item_type: turning_point
+        content: With the spectrum clean, the bearing idea fell apart, and the technician "had nothing for a bit".
+        event_time: "2026-04-22T09:00"
+        source: expert_testimony
+        context_tags: [P-102, drive-end bearing]
+        frame_before: A drive-end bearing damaged during the seal repair, about 80 percent sure.
+        trigger: d11
+        frame_after: Not the bearing. The cause was unknown, though probably something the seal job had disturbed.
+        behavior_change: Stopped working on the bearing and looked at the other parts the seal repair had touched.
+      - temp_id: d13
+        item_type: hypothesis
+        content: The new mechanical seal might be rubbing.
+        event_time: "2026-04-22T10:00"
+        source: expert_testimony
+        confidence: low
+        context_tags: [P-102, mechanical seal]
+      - temp_id: d14
+        item_type: decision
+        content: The technician had the seal gland checked during a short stop, with P-101 covering.
+        event_time: "2026-04-23T07:00"
+        source: expert_testimony
+        context_tags: [P-102, mechanical seal]
+      - temp_id: d15
+        item_type: outcome
+        content: The seal gland had been over-tightened. Once it was set correctly, the squeal stopped and the vibration went back to 0.9 mm/s.
+        event_time: "2026-04-23"
+        source: expert_testimony
+        context_tags: [P-102, mechanical seal, vibration]
+      - temp_id: d16
+        item_type: reflection
+        content: A repair job points at the parts it touched, but test the favourite before replacing it.
+        source: expert_testimony
+        context_tags: [troubleshooting, maintenance history]

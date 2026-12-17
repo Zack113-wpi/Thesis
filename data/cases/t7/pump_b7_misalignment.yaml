@@ -1,0 +1,172 @@
+# T7 fixture (invented, not captured from an expert): the differs_from case for the P-101 reference case.
+#
+# The same signs as P-101 after a coupling job (drive-end vibration, a noise that suggested something
+# else), but here the alignment check confirms misalignment instead of ruling it out. Loaded through
+# Merge by `capture load-case-set data/cases/t7/case_set.yaml`, after the reference case; the links to
+# the reference case are in the set file. Records are hand-extracted from pump_b7_account.md, with the
+# conventions of data/cases/pump_low_flow/reference_case.yaml.
+
+case_id: pump-b7-misalignment
+inputs:
+  - kind: document
+    text_file: data/cases/t7/pump_b7_account.md
+    records:
+      - temp_id: b1
+        item_type: system_context
+        content: B-7 is one of three booster pumps at the Hillside pumping station, lifting treated water to the hill reservoir.
+        source: documented
+        context_tags: [B-7, booster pumps]
+      - temp_id: b2
+        item_type: system_context
+        content: B-7 is a 55 kW end-suction centrifugal pump on a flexible coupling, rated at 220 m³/h.
+        source: documented
+        context_tags: [B-7, coupling]
+      - temp_id: b3
+        item_type: system_context
+        content: The vibration alarm limit on B-7 is 2.5 mm/s.
+        source: documented
+        context_tags: [B-7, condition monitoring]
+      - temp_id: b4
+        item_type: observation
+        content: The motor on B-7 was replaced after a winding fault on 3 May, and the coupling was refitted at the same time.
+        event_time: "2026-05-03"
+        source: documented
+        context_tags: [B-7, motor, coupling, maintenance history]
+      - temp_id: b5
+        item_type: observation
+        content: The condition-monitoring system raised a vibration alarm on B-7 at about 06:40.
+        event_time: "2026-05-13T06:40"
+        source: documented
+        context_tags: [B-7, condition monitoring]
+      - temp_id: b6
+        item_type: observation
+        content: Velocity at the drive-end bearing had gone from about 1.1 mm/s before the motor job to 3.1 mm/s.
+        raw_value: about 1.1 mm/s before the motor job → 3.1 mm/s
+        event_time: "2026-05-13T06:40"
+        source: documented
+        context_tags: [B-7, drive-end bearing, vibration]
+      - temp_id: b7
+        item_type: observation
+        content: There was a low, rhythmic growl from the drive end of the pump.
+        event_time: "2026-05-13T07:30"
+        source: expert_testimony
+        context_tags: [B-7, drive-end bearing, noise]
+      - temp_id: b8
+        item_type: hypothesis
+        content: The drive-end bearing was worn. It was six years old and the growl sounded like a bearing; the technician was "maybe 60 percent" sure.
+        event_time: "2026-05-13T07:30"
+        source: expert_testimony
+        confidence: medium
+        context_tags: [B-7, drive-end bearing]
+        relations:
+          - {type: led_to, target: b10, note: "A failing bearing runs hot, so the technician checked its temperature."}
+      - temp_id: b9
+        item_type: hypothesis
+        content: The new motor might be out of balance.
+        event_time: "2026-05-13T07:30"
+        source: expert_testimony
+        confidence: low
+        context_tags: [B-7, motor]
+        relations:
+          - {type: alternative_to, target: b8, note: "A second explanation considered alongside the bearing."}
+      - temp_id: b10
+        item_type: action
+        content: The technician checked the drive-end bearing temperature with an infrared gun.
+        event_time: "2026-05-13T08:00"
+        source: expert_testimony
+        context_tags: [B-7, drive-end bearing]
+        relations:
+          - {type: led_to, target: b11, note: "The reading this check gave."}
+      - temp_id: b11
+        item_type: observation
+        content: The drive-end bearing was at 61 °C, where it usually runs at about 45 °C.
+        raw_value: 61 °C (usually about 45 °C)
+        event_time: "2026-05-13T08:00"
+        source: documented
+        context_tags: [B-7, drive-end bearing, temperature]
+        relations:
+          - {type: supports, target: b8, note: "A warm bearing fitted the bearing explanation."}
+      - temp_id: b12
+        item_type: action
+        content: The technician checked the discharge flow and the discharge valve position.
+        event_time: "2026-05-13T08:30"
+        source: expert_testimony
+        context_tags: [B-7, flow, discharge valve]
+        relations:
+          - {type: led_to, target: b13, note: "The reading this check gave."}
+      - temp_id: b13
+        item_type: observation
+        content: B-7 was putting out about 210 m³/h with the discharge valve fully open, close to its rating.
+        raw_value: about 210 m³/h; discharge valve fully open
+        event_time: "2026-05-13T08:30"
+        source: documented
+        context_tags: [B-7, flow, discharge valve]
+      - temp_id: b14
+        item_type: action
+        content: Before ordering a bearing, and because the coupling had been refitted with the new motor, the technician asked for a laser alignment check.
+        event_time: "2026-05-13T09:00"
+        source: expert_testimony
+        context_tags: [B-7, coupling, alignment]
+        relations:
+          - {type: led_to, target: b15, note: "The reading this check gave."}
+      - temp_id: b15
+        item_type: observation
+        content: The laser alignment check found a parallel offset of 0.42 mm, against a tolerance of 0.05 mm.
+        raw_value: parallel offset 0.42 mm (tolerance 0.05 mm)
+        event_time: "2026-05-13T10:00"
+        source: documented
+        context_tags: [B-7, coupling, alignment]
+        relations:
+          - {type: supports, target: b16, note: "These readings are why the alignment was judged well out."}
+      - temp_id: b16
+        item_type: cue
+        content: The alignment was well out of tolerance.
+        event_time: "2026-05-13T10:00"
+        source: expert_testimony
+        context_tags: [B-7, alignment]
+        relations:
+          - {type: supports, target: b18, note: "An offset this large explains the vibration, the heat and the growl."}
+      - temp_id: b17
+        item_type: turning_point
+        content: When the alignment came back well out of tolerance, the technician stopped treating it as a bearing problem and saw the warm bearing and the growl as what misalignment does to a bearing.
+        event_time: "2026-05-13T10:00"
+        source: expert_testimony
+        context_tags: [B-7, alignment, drive-end bearing]
+        frame_before: A worn drive-end bearing, about 60 percent sure.
+        trigger: b16
+        frame_after: Misalignment from the motor replacement. The warm bearing and the growl were effects of it, not the cause.
+        behavior_change: Had the motor realigned instead of ordering a bearing change.
+      - temp_id: b18
+        item_type: hypothesis
+        content: The motor had gone back on out of line when it was replaced, and the misalignment was loading the drive-end bearing.
+        event_time: "2026-05-13T10:00"
+        source: expert_testimony
+        confidence: high
+        context_tags: [B-7, motor, alignment]
+      - temp_id: b19
+        item_type: decision
+        content: The technician had the motor realigned to within 0.03 mm and kept the bearing in service under watch instead of changing it.
+        event_time: "2026-05-13T11:00"
+        source: expert_testimony
+        context_tags: [B-7, alignment, drive-end bearing]
+      - temp_id: b20
+        item_type: resolution_criterion
+        content: Drive-end vibration under 1.5 mm/s and the bearing back near 45 °C after a day.
+        source: expert_testimony
+        context_tags: [B-7, vibration, temperature]
+      - temp_id: b21
+        item_type: outcome
+        content: Within a day the vibration was down to 1.0 mm/s and the bearing had cooled to 47 °C. The bearing was never changed.
+        event_time: "2026-05-14"
+        source: expert_testimony
+        context_tags: [B-7, vibration, drive-end bearing]
+      - temp_id: b22
+        item_type: reflection
+        content: After a motor or coupling job, check the alignment first, even when the noise sounds like a bearing.
+        source: expert_testimony
+        context_tags: [alignment, coupling]
+      - temp_id: b23
+        item_type: reflection
+        content: A warm bearing can be the victim, not the cause.
+        source: expert_testimony
+        context_tags: [drive-end bearing]

@@ -19,7 +19,8 @@ Progress:
 - Q22 (b), Q23 (c), Q26 (b) and Q27 (b)+(c) decided 2026-12-16 and applied before T6; Q27 (c) is part of T6. 461 offline tests, 20 of them new; the tutor live tests pass. Report: `reports/t5_decisions_2026-12-16.md`. See §9 and "Added after T5" at the end. Q24 stays at 0.70 with the judge off.
 - **T6 started 2026-12-16.** `tutor lesson approve` is built. The default assignment rules, Q20 (a), Q21 (b), Q28 (b), Q29 (a), Q30 (b), Q31 (a)+(c) and the smaller choices in `reports/t6_proposal_2026-12-16.md` were approved 2026-12-16.
 - **T6 done:** 498 offline tests, 36 of them new, plus 1 new live test and live compiles of the C6 case and the reference case. Report: `reports/t6_2026-12-16.md`; compile reports and diffs: `reports/t6_compile_*.md`, `reports/t6_diff_*.md`. Compiled lessons `data/lessons/pump_p101.json` and `pump_p101_ref.json` and the hand-built `pump_p101_handbuilt.json` await review (`reviewed: false`). Q32 decided 2026-12-16: (a). Live cost ≈ $0.21 for 8 compiles.
-- **T7 started 2026-12-16.** Proposal: `reports/t7_proposal_2026-12-16.md` (fixture cases, sequencer rules, fading tiers). Nothing built yet; Q33–Q41 are open.
+- **T7 started 2026-12-16.** Proposal: `reports/t7_proposal_2026-12-16.md` (fixture cases, sequencer rules, fading tiers). Q33–Q41 decided 2026-12-16: the recommendations.
+- **T7 done:** 563 offline tests, 65 of them new, and the live tutor tests pass. Report: `reports/t7_2026-12-17.md`; simulation tables: `reports/t7_2026-12-17_sims.md` (run 2) and `reports/t7_2026-12-17_sims_run1.md` (run 1, comparison only); compile reports: `reports/t7_compile_*.md`. The four compiled lessons `pump_b7_misalignment`, `fan_ct3_imbalance`, `pump_p102_bearing` and `pump_cw2_offcurve` await review (`reviewed: false`). Live cost ≈ $4.20. Q42 and Q43 raised.
 Deadline: 2027-05-01.
 
 ---
@@ -72,7 +73,8 @@ capture/
   proposals.py          checks and writes questions, vague-record flags and links (code)
   pipeline.py           ingest / question round / answer orchestration
   views.py              read-only show, gaps, trace and export for the CLI
-  fixtures.py           load a hand-built case file through Merge (`capture load-case`)
+  fixtures.py           load a hand-built case file through Merge (`capture load-case`), or a case set with its
+                        cross-case links (`capture load-case-set`, T7)
   retrieval.py          read-only API for the tutor
   harness.py            C6 synthetic-expert harness
   cli.py
@@ -96,14 +98,19 @@ tutor/
                         held back, closing or excluded (T6, code only)
   compiler.py           lesson compiler: the LLM drafts and their checks, assembly, the compile report (T6)
   lesson_diff.py        compares two lessons of one case record by record (`tutor lesson diff`, T6)
-  sequencer.py  session.py (turn loop)  cli.py
+  fading.py             the support a coach session starts with, from the learner's last finished sessions (T7)
+  sequencer.py          case sequencer: course file, concepts, anchor, plan, remedial picks (`tutor next`, T7)
+  sim_course_report.py  multi-session simulation report (`tutor sim-course-report`, T7)
+  session.py (turn loop)  cli.py
 prompts/capture/*.md  prompts/tutor/*.md  (tutor/sim_novice.md and tutor/sim_personas.md: the T5 personas;
                       tutor/lesson_compiler_{texts,terms,stage}.md: the T6 compiler's three calls)
 prompts/harness/*.md    the C6 harness's passage selector (measuring instrument, not an agent)
 data/
   inputs/               expert documents and transcripts
   cases/                synthetic cases, hidden full stories, fixtures
-                        (pump_low_flow/reference_case.yaml: the T1 fixture case)
+                        (pump_low_flow/reference_case.yaml: the T1 fixture case; t7/: four invented cases
+                        and case_set.yaml, the T7 case set with its links)
+  courses/              course files: the lessons `tutor next` chooses from (T7)
   lessons/              lesson JSON (one per case)
   db/                   capture.db, tutor.db (gitignored)
 reports/                harness and simulation reports (committed)
@@ -112,7 +119,8 @@ tests/                  unit tests; fakes.py (FakeLLM, FakeEmbedder); case_fixtu
                         tutor_fixture.py (T1 fixture case, scripted classifier outputs, stub embedder); live tests marked;
                         test_live_tutor.py (T3: five scripted messages through the real agents);
                         test_tutor_modes.py, test_tutor_cli.py (T4: the modes; scripted-stdin CLI runs);
-                        test_tutor_sim.py (T5: the harness, metrics, audit and CLI with a scripted novice)
+                        test_tutor_sim.py (T5: the harness, metrics, audit and CLI with a scripted novice);
+                        test_fading_sequencer.py (T7: case set, fading, stage ranges, sequencer, course sims)
 ```
 
 ---
@@ -268,6 +276,10 @@ Added at T3:
 Added at T5:
 - `sim_runs`: one row per simulated session: run_id, session_id, persona, run_index, mode, max_turns, stop_reason (ended | max_turns | sim_failed | classifier_failed), novice_turns, classifier_failures, and the `llm_calls` ID range of the run (first_call_id exclusive, last_call_id inclusive).
 
+Added at T7:
+- `sequencer_picks`: one row per session the sequencer started: learner_id, session_id, course_id, lesson_id, case_id, step (anchor | differs_from | similar_to | return | remedial), start_stage, end_stage (−1 = to the end), cross_case, for_record_id (the missed turning point a remedial pick is for), reason, support_json, created_time.
+- The learner-state snapshot gains `start_stage`, `end_stage` and `cross_case`; `Support` gains `data_hints`, `open_probes`, `explain_reasoning`, `tier` and `basis`.
+
 ### Turn loop (`tutor/session.py`)
 ```
 classify → handle check request → learner_merge → ledger → (summarize every N / on stage change)
@@ -383,6 +395,10 @@ This formalizes the spec's rules. The order and the phase conditions are my read
   | `raw_turns_in_memory` | 3 |
   | `leak_threshold` | 0.70 (Q24; was 0.85) |
   | `fading_window_sessions` | 2 |
+  | `fading_majority` | 0.5 (added at T7; Q39: a tier needs more than this share of the window's outcomes) |
+  | `sequencer.course` | data/courses/pump_low_flow.yaml (added at T7) |
+  | `sequencer.remedial_per_missed_turning_point` | 1 (added at T7; Q38) |
+  | `sequencer.sim_max_sessions` | 8 (added at T7) |
   | `sim_max_turns` | 40 |
   | `sim_runs_per_persona` | 5 (added at T5) |
   | `assessment_turns_per_stage` | 12 (added at T5; Q25) |
@@ -391,7 +407,7 @@ This formalizes the spec's rules. The order and the phase conditions are my read
   | `compiler.alternative_frames_max` | 3 (added at T6) |
   | `compiler.key_terms_max` | 20 (added at T6) |
 
-  The fading rules from Q13 also go here.
+  The fading rules (Q13, decided at T7 as Q39 and Q40) are `fading_window_sessions` and `fading_majority`; what each tier does is in code (`tutor/fading.py`).
 - **`models.yaml`:** a per-agent block with `base_url`, `model`, `api_key_env`, `structured_mode` and extra params; the embedding model; and a price table (USD per 1M tokens) for cost reports.
 
 ---
@@ -833,7 +849,7 @@ Recommendation: (a). C6's real gap is the missing second turning point, which is
 
 Decided (a): the rule stays, and the compile report flags each such check for the reviewer.
 
-**Q33 (raised at T7). The fixture cases. Open.**
+**Q33 (raised at T7). The fixture cases. Decided 2026-12-16: (a).**
 
 T7 needs 3–5 linked cases with lessons; only the reference case exists (the C6 case is the same story). Options:
 - (a) four new short cases B–E, invented for T7 and linked to the reference case: B differs_from its TP1, C similar_to TP1 with other tags, D similar_to TP1 (remedial), E similar_to TP2 (remedial);
@@ -842,7 +858,7 @@ T7 needs 3–5 linked cases with lessons; only the reference case exists (the C6
 
 Recommendation: (a). Details in `reports/t7_proposal_2026-12-16.md` §2.
 
-**Q34 (raised at T7). How the fixture cases are linked. Open.**
+**Q34 (raised at T7). How the fixture cases are linked. Decided 2026-12-16: (a).**
 
 Options:
 - (a) a links file loaded after the cases by a new `capture load-case-set`, link ends named by case and temp_id, through Merge; plus one live case-linker comparison on a copy;
@@ -851,13 +867,13 @@ Options:
 
 Recommendation: (a).
 
-**Q35 (raised at T7). The sequencer's lesson pool and its anchor. Open.**
+**Q35 (raised at T7). The sequencer's lesson pool and its anchor. Decided 2026-12-16: pool (a), anchor (a).**
 
 Pool: (a) a course file listing one lesson per case; (b) every lesson in `lessons_dir` (today two per case). Anchor: (a) computed (known trigger, active, documented or verified evidence, not low confidence, has a later turning point, most links); (b) named in the course file; (c) computed with an optional override.
 
 Recommendation: pool (a), anchor (a).
 
-**Q36 (raised at T7). The return to the anchor from a different turning point. Open.**
+**Q36 (raised at T7). The return to the anchor from a different turning point. Decided 2026-12-16: (a).**
 
 A lesson runs all its stages, so a first visit would show every reveal. Options:
 - (a) stage ranges: the first visit runs up to the anchor's stage and closes without the closing items; the return starts at the next stage with a recap of the earlier stages. Changes P01 and P09 (policy), not the lesson schema;
@@ -866,7 +882,7 @@ A lesson runs all its stages, so a first visit would show every reveal. Options:
 
 Recommendation: (a). This is a policy change.
 
-**Q37 (raised at T7). The cross-case prompt for a differs_from case. Open.**
+**Q37 (raised at T7). The cross-case prompt for a differs_from case. Decided 2026-12-16: (a).**
 
 Options:
 - (a) a fixed template sentence in the brief: "This looks like a case you have worked on before. What would you check before assuming the same cause?";
@@ -875,7 +891,7 @@ Options:
 
 Recommendation: (a).
 
-**Q38 (raised at T7). What a missed turning point brings in. Open.**
+**Q38 (raised at T7). What a missed turning point brings in. Decided 2026-12-16: (a).**
 
 Options:
 - (a) an unseen case with a similar_to turning point; prefer cases outside the plan, then shared context tags; one per missed turning point, no chains; if none, carry on;
@@ -884,7 +900,7 @@ Options:
 
 Only `missed` counts. Recommendation: (a).
 
-**Q39 (raised at T7). Fading: when each tier applies. Open.**
+**Q39 (raised at T7). Fading: when each tier applies. Decided 2026-12-16: (a).**
 
 Options:
 - (a) outcomes in the last 2 finished coach or assessment sessions; supported when more than half are missed, independent when more than half are reached unprompted, else default; set afresh each session against the config values; new `fading_majority: 0.5`;
@@ -893,7 +909,7 @@ Options:
 
 Recommendation: (a).
 
-**Q40 (raised at T7). Fading: what each tier does. Open.**
+**Q40 (raised at T7). Fading: what each tier does. Decided 2026-12-16: (a), with the rest as described.**
 
 - Starting hint level 1: (a) given once with the first probe after the commit (P12); (b) skipped silently, as today; (c) given in the brief (breaks Q15).
 - Data hints (supported): a level-1 hint releases the stage's earliest non-trigger check the novice hasn't asked for.
@@ -902,11 +918,31 @@ Recommendation: (a).
 
 `Support` gains `data_hints`, `open_probes`, `explain_reasoning` and `basis`: a learner-state schema change, and policy changes to P12 and the level-1 hint. Recommendation: (a), with the rest as described.
 
-**Q41 (raised at T7). The multi-session simulations. Open.**
+**Q41 (raised at T7). The multi-session simulations. Decided 2026-12-16: memory (b), 4 personas × 2 learners.**
 
 Memory: (a) none; (b) the persona gets the tutor's reveal messages from its earlier sessions; (c) both, for a comparison. Size: 4 personas × 1, 2 or 3 learners (about $3, $6 or $9).
 
 Recommendation: memory (b), 4 personas × 2 learners (about $6).
+
+**Q42 (raised at T7). The supported tier and the misses seen.**
+
+The supported tier ran once live; its starting hint came at the right time, but its data hint never fired. All five live misses came after the learner had seen the trigger check, while the supported tier's starting hint and data hint act before the trigger (`reports/t7_2026-12-17.md` §5).
+
+- (a) Keep Q40 as built and note the finding for the thesis.
+- (b) As (a), plus a fifth simulated persona, "struggling", that doesn't know which checks to ask for; two such learners through the course (about $0.50), at the start of T8.
+- (c) Also give the supported tier help after the trigger (for example one more survival probe before the reveal): a change to P07 and P08, with its own proposal.
+
+Recommendation: (b).
+
+**Q43 (raised at T7). "Not recorded" for a result that the close then gives.**
+
+In run 2, 13 "not recorded" replies came after a reveal, most for something the stage's close then gave (base bolts in C, the seal-gland check in D, the 24-hour check). The handler matches only checks; those items are outcomes, released by the close.
+
+- (a) Leave it.
+- (b) Match requests against the stage's outcome items as well; before the close, a match gets the existing "not available at this point" reply and an `early_requests` row, as a later stage's check does (Q12). A change to the handler's reply rules and the request matcher's input.
+- (c) After the reveal, answer every unmatched request with "You'll see how the case ended in a moment" (wrong for things the case really doesn't record).
+
+Recommendation: (b), at the start of T8.
 
 ## 10. Smaller choices I made (say if you want any changed)
 
@@ -1198,3 +1234,41 @@ Added while building T6:
 - **CLI:**
   - `tutor compile --case <id> [--lesson-id] [--capture-db] [--tutor-db] [--force] [--report <file.md>]` prints the cost and the report path relative to the repo.
   - `tutor lesson diff <a> <b> [--capture-db] [--out]`.
+
+Added while building T7:
+- **Case set (Q34 a):** `data/cases/t7/case_set.yaml` lists the case files in load order (the reference case first, so it keeps R1–R35), then the links, each with source and target `{case, temp_id}`, type and reason. `capture load-case-set` loads each case through Merge, then adds each link as a similar_to / differs_from relation under one capture input per source case (kind document: the YAML of that case's links) with a `relation_added` merge-log entry. As the case linker would, it refuses a blank reason, an end that is not a turning point, a link within one case and a duplicate.
+- **Fixture cases B–E (Q33 a):** each comes with an account file saying it was invented for T7, not captured from an expert. Their lessons were compiled live with `tutor compile` (`reviewed: false`). One hand fix: in `pump_b7_misalignment` I removed the key terms "bearing replacement", "replace the bearing" and "change the bearing". They name the fix for the starting explanation, which the T6 prompt rule leaves out of key terms, and they would have stopped the tutor repeating the novice's own first idea.
+- **Fading (Q39, Q40; `tutor/fading.py`):**
+  - Computed when a coach session starts: by `tutor run` (unless `--no-fading`, which prints nothing) and by `tutor next`.
+  - The window holds finished coach or assessment sessions with at least one turning-point outcome; a session that scored nothing doesn't take a place in it.
+  - Assessment and modeling sessions run without fading (the default support), but assessment outcomes count in the window.
+  - The support's `basis` names the sessions and counts and is printed with the pick.
+- **Starting hint (Q40 1a):**
+  - Given once per stage, with the move that leaves the frame phase. After P12 the hint comes before the probe; after P05 it comes after the check results.
+  - The hint level does not change.
+  - The gate's "Current hint" section, and the leak checker's allowed texts, hold no hint in the brief and frame phases. Before this, a starting level would have put the hint in the responder's context before the commit.
+- **Data hints (Q40 2):** the stage's earliest non-trigger check not yet shown, in timeline order (its record's sequence), not counting a result released in the same turn. Any level-1 hint releases one when `data_hints` is on.
+- **Independent tier (Q40 3, 4):**
+  - Its probes are open: the responder is told not to point at any item, check or part of the system. The template reads "Where are you going with this?".
+  - The explain-your-reasoning line is in every stage brief of a coach session.
+- **Stage ranges (Q36 a):**
+  - At a later start stage, P01 sends a `recap` move first, then the brief with the menu of all available checks. The recap holds the lesson brief, the earlier stages' start items and held-back records, and the earlier checks' results that the learner saw in earlier sessions of the lesson, in timeline order. The other earlier checks stay on the menu (Q36 a: "which the learner saw on the first visit"; the first build recapped all of them, see the T7 report). The earlier stages count as revealed and are not scored.
+  - When the range stops early, P09 gives a partial close with no closing records: "We'll come back to this case later." Assessment's combined reveal covers only the range's stages.
+  - Modeling mode refuses a range. An end stage equal to the last stage is stored as none.
+- **Cross-case question (Q37 a):** a fixed sentence in `tutor/gate.py`, used by both the responder (told to ask it as written and not to say which earlier case) and the templates.
+- **Sequencer (`tutor/sequencer.py`):**
+  - Concepts are the pool's cases joined by in-pool links in either direction.
+  - Anchor ties are broken by: a later stage in its lesson first (so the return step can happen), then the most links, then pool order, then stage order.
+  - The similar_to step takes the case whose context tags (over its whole timeline) overlap least with the anchor case's (Jaccard).
+  - A step is done when a finished session scored its turning point (anchor, return) or any turning point of its case (the other steps). An unfinished pick is picked again.
+  - Remedial candidates: not yet done; outside every concept's plan first, then the most shared tags, then pool order. Picks are recorded in `sequencer_picks`.
+- **`tutor next --learner <id> [--course] [--mode coach|assessment] [--dry-run] [--allow-unreviewed]`:**
+  - `--dry-run` prints the course's concepts, anchors, plans and notes, then the pick.
+  - Modeling mode is refused.
+  - Unreviewed lessons are refused, as in `tutor run`.
+- **`tutor state`** also shows the support tier and flags, the stage range and the cross-case question.
+- **Multi-session sims (Q41 b):**
+  - `tutor sim-course [--persona] [--learners] [--first] [--no-memory] [--max-sessions] [--max-turns] [--allow-unreviewed] [--quiet]` runs learner `sim7-<persona>-<n>` through the course, one sequencer pick per session.
+  - Memory is the tutor's reveal messages from the learner's earlier sessions, as "Earlier case n:". It goes into a new `{{memory}}` section of `prompts/tutor/sim_novice.md`, with a "nothing yet" line for the first case.
+  - I ran each simulated learner with its own tutor database so they could run in parallel (a run's cost is an `llm_calls` ID range).
+  - `tutor sim-course-report --tutor-db … [--out]` writes the report. T5's `run_metrics` marks stages outside a session's range `not_in_range`.

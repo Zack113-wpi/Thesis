@@ -1,0 +1,129 @@
+{
+  "lesson_id": "fan_ct3_imbalance",
+  "case_id": "fan-ct3-imbalance",
+  "version": 1,
+  "reviewed": false,
+  "key_terms": [
+    "loose mounting",
+    "knocked loose",
+    "mounting check",
+    "re-torque",
+    "re-torqued"
+  ],
+  "brief": {
+    "released": [
+      {
+        "item_id": "b1",
+        "text": "CT-3 is one of four induced-draught fans on the cooling tower at the Eastfield chemical plant.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R59"
+      },
+      {
+        "item_id": "b2",
+        "text": "CT-3 has a six-blade, 7 m fan driven through a right-angle gearbox by a 90 kW motor.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R60"
+      },
+      {
+        "item_id": "b3",
+        "text": "In summer, the tower can lose only one fan for a few hours at a time. Fan deck work requires the fan to be stopped and locked out.",
+        "source": "expert_testimony",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R61"
+      },
+      {
+        "item_id": "b4",
+        "text": "Two damaged blades on CT-3 were replaced on 5 June.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R62"
+      },
+      {
+        "item_id": "b5",
+        "text": "The next morning, CT-3 gearbox vibration was recorded as about 2.0 mm/s → 5.5 mm/s (alarm limit 4.5 mm/s).",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R63"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "s1",
+      "turning_point_record_id": "R71",
+      "released_at_start": [],
+      "requestable_checks": [
+        {
+          "check_id": "s1-blade-pitch-check",
+          "name": "Blade pitch check",
+          "aliases": [
+            "Blade angle measurements",
+            "Compare the blade angles",
+            "How do the blade pitches compare?"
+          ],
+          "result_text": "Blade pitch angles measured during a short stop: all six within 0.5° of each other.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R67",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-field-balance-check",
+          "name": "Field balance check",
+          "aliases": [
+            "Fan balance test",
+            "Residual imbalance reading",
+            "What does the balance check show?"
+          ],
+          "result_text": "Fan balance checked with a phase reference: within balance grade; once-per-revolution component about 0.6 mm/s.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R69",
+          "is_trigger": true
+        }
+      ],
+      "held_back_record_ids": [
+        "R64",
+        "R65",
+        "R66",
+        "R68",
+        "R70",
+        "R71",
+        "R72",
+        "R73"
+      ],
+      "rubric": {
+        "frame_before": "The technician was about 75 percent sure the two new blades had left the fan out of balance.",
+        "trigger_record_id": "R70",
+        "frame_after": "Not imbalance; the cause was unknown.",
+        "behavior_change": "The technician stopped investigating the blades and turned to the structure and mounting. At the next stop, the technician had the gearbox and motor mounting checked and every base bolt re-torqued.",
+        "acceptable_alternative_frames": [
+          "Worn gearbox bearings",
+          "Something in the structure or mounting disturbed during the blade replacement"
+        ],
+        "survival_question": "Now that you’ve seen the Field balance check, does your explanation still hold? What in the check informs your decision?"
+      },
+      "hint_ladder": {
+        "1": "Which single check would best confirm or rule out your explanation?",
+        "2": "What would you expect that check to show if you’re right, and what would it mean for your explanation if it showed nothing wrong?",
+        "3": "Consider the Field balance check."
+      }
+    }
+  ],
+  "closing": {
+    "outcome_ids": [
+      "R74"
+    ],
+    "open_question_ids": [],
+    "reflection_ids": [
+      "R75"
+    ]
+  }
+}

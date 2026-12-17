@@ -228,6 +228,7 @@ class Move(StrEnum):
     redirect = "redirect"
     model_step = "model_step"  # modeling mode (T4)
     ack = "ack"  # assessment mode (T4)
+    recap = "recap"  # T7 (Q36): the story so far, when a session starts at a later stage
 
 
 class Rule(StrEnum):
@@ -302,11 +303,32 @@ class LedgerItem(_Strict):
 # ---------------------------------------------------------------------------
 
 
-class Support(_Strict):
-    """Per-session support level. Fading across sessions (Q13, T7) sets these at session start."""
+class FadingTier(StrEnum):
+    """Q13/Q39: the support tier fading sets from the learner's last sessions (T7)."""
 
-    start_hint_level: int = Field(ge=0, le=HINT_MAX_BEFORE_REVEAL)
+    supported = "supported"  # mostly missed: start at hint level 1, level-1 hints release data
+    default = "default"
+    independent = "independent"  # mostly reached unprompted: probes + 1, open probes, explain reasoning
+
+
+class Support(_Strict):
+    """Per-session support level. Fading across sessions (Q13, Q39, Q40; T7) sets these at session start.
+
+    - `start_hint_level`: the stage's hint level at its start; a starting hint above 0 is given once,
+      with the first move after the commit (Q40 1a).
+    - `data_hints`: a level-1 hint releases the stage's earliest non-trigger check the novice has not
+      asked for (Q40 2).
+    - `open_probes`: probes stay open and point at nothing (Q40 3).
+    - `explain_reasoning`: each stage's brief asks the novice to explain their reasoning as they go (Q40 4).
+    - `tier` and `basis`: which tier set these, and the outcomes it was set from (for `tutor state`)."""
+
+    start_hint_level: int = Field(ge=0, le=HINT_MAX_BEFORE_REVEAL - 1)
     probes_before_hint: int = Field(ge=1)
+    data_hints: bool = False
+    open_probes: bool = False
+    explain_reasoning: bool = False
+    tier: FadingTier = FadingTier.default
+    basis: str = ""
 
 
 class LearnerState(_Strict):
@@ -336,3 +358,8 @@ class LearnerState(_Strict):
     revealed_stages: list[str]
     support: Support
     ended: bool
+    # T7 (Q36): the stage range this session runs (0-based; end None = the lesson's last stage), and
+    # Q37: the brief opens with the cross-case question (a differs_from pick).
+    start_stage: int = 0
+    end_stage: int | None = None
+    cross_case: bool = False

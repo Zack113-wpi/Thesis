@@ -1,0 +1,132 @@
+# T7 fixture (invented, not captured from an expert): the similar_to case, in another context, for the
+# P-101 reference case's first turning point.
+#
+# A normal result on the check of the favoured cause makes the expert drop it and admit the cause is
+# unknown, as at P-101, but on a cooling-tower fan with other tools and tags. Loaded by
+# `capture load-case-set data/cases/t7/case_set.yaml`; records hand-extracted from fan_ct3_account.md.
+
+case_id: fan-ct3-imbalance
+inputs:
+  - kind: document
+    text_file: data/cases/t7/fan_ct3_account.md
+    records:
+      - temp_id: f1
+        item_type: system_context
+        content: CT-3 is one of four induced-draught fans on the cooling tower at the Eastfield chemical plant.
+        source: documented
+        context_tags: [CT-3, cooling tower fan]
+      - temp_id: f2
+        item_type: system_context
+        content: CT-3 has a six-blade, 7 m fan driven through a right-angle gearbox by a 90 kW motor.
+        source: documented
+        context_tags: [CT-3, fan blades, gearbox]
+      - temp_id: f3
+        item_type: constraint
+        content: The tower can only lose one fan for a few hours at a time in summer, and any work on the fan deck needs the fan stopped and locked out.
+        source: expert_testimony
+        context_tags: [CT-3, cooling tower, operations]
+      - temp_id: f4
+        item_type: observation
+        content: Two damaged blades on CT-3 were replaced on 5 June.
+        event_time: "2026-06-05"
+        source: documented
+        context_tags: [CT-3, fan blades, maintenance history]
+      - temp_id: f5
+        item_type: observation
+        content: The next morning, vibration on the CT-3 gearbox had gone from about 2.0 to 5.5 mm/s, over the 4.5 mm/s alarm limit.
+        raw_value: about 2.0 mm/s → 5.5 mm/s (alarm limit 4.5 mm/s)
+        event_time: "2026-06-06T07:00"
+        source: documented
+        context_tags: [CT-3, gearbox, vibration]
+      - temp_id: f6
+        item_type: hypothesis
+        content: The new blades had left the fan out of balance. The technician was "maybe 75 percent" sure.
+        event_time: "2026-06-06T08:00"
+        source: expert_testimony
+        confidence: medium
+        context_tags: [CT-3, fan blades, balance]
+        relations:
+          - {type: led_to, target: f10, note: "The suspected imbalance is why the technician ran a balance check."}
+      - temp_id: f7
+        item_type: hypothesis
+        content: The gearbox bearings might be worn.
+        event_time: "2026-06-06T08:00"
+        source: expert_testimony
+        confidence: low
+        context_tags: [CT-3, gearbox]
+        relations:
+          - {type: alternative_to, target: f6, note: "A second explanation, given little weight."}
+      - temp_id: f8
+        item_type: action
+        content: During a short stop the technician had the blade pitch angles measured.
+        event_time: "2026-06-06T10:00"
+        source: expert_testimony
+        context_tags: [CT-3, fan blades, pitch]
+        relations:
+          - {type: led_to, target: f9, note: "The reading this check gave."}
+      - temp_id: f9
+        item_type: observation
+        content: All six blade pitch angles were within half a degree of each other.
+        raw_value: all six within 0.5° of each other
+        event_time: "2026-06-06T10:00"
+        source: documented
+        context_tags: [CT-3, fan blades, pitch]
+      - temp_id: f10
+        item_type: action
+        content: The technician ran a field balance check on the fan with a phase reference.
+        event_time: "2026-06-06T11:00"
+        source: expert_testimony
+        context_tags: [CT-3, balance]
+        relations:
+          - {type: led_to, target: f11, note: "The reading this check gave."}
+      - temp_id: f11
+        item_type: observation
+        content: The residual imbalance was within the balance grade for the fan, and the once-per-revolution vibration was small.
+        raw_value: within balance grade; once-per-revolution component about 0.6 mm/s
+        event_time: "2026-06-06T11:30"
+        source: documented
+        context_tags: [CT-3, balance, vibration]
+        relations:
+          - {type: supports, target: f12, note: "These readings are why the balance was judged within grade."}
+      - temp_id: f12
+        item_type: cue
+        content: The balance check came back within grade.
+        event_time: "2026-06-06T11:30"
+        source: expert_testimony
+        context_tags: [CT-3, balance]
+        relations:
+          - {type: rules_out, target: f6, note: "A fan within balance grade is not out of balance."}
+      - temp_id: f13
+        item_type: turning_point
+        content: After the balance check came back within grade, the technician dropped imbalance, stopped looking at the blades and "didn't know what it was for a while".
+        event_time: "2026-06-06T11:30"
+        source: expert_testimony
+        context_tags: [CT-3, balance]
+        frame_before: Imbalance from the two new blades, about 75 percent sure.
+        trigger: f12
+        frame_after: Not imbalance. The cause was unknown; something in the structure or the mounting rather than the blades.
+        behavior_change: Stopped working on the blades and turned to the structure and the mounting.
+      - temp_id: f14
+        item_type: hypothesis
+        content: Something in the structure or mounting might have been knocked loose while the blades were changed.
+        event_time: "2026-06-06T12:00"
+        source: expert_testimony
+        confidence: low
+        context_tags: [CT-3, mounting, structure]
+      - temp_id: f15
+        item_type: decision
+        content: At the next stop the technician had the gearbox and motor mounting checked and every base bolt re-torqued.
+        event_time: "2026-06-07T06:00"
+        source: expert_testimony
+        context_tags: [CT-3, mounting, gearbox]
+      - temp_id: f16
+        item_type: outcome
+        content: Two gearbox base bolts were found loose. After re-torquing, the vibration fell to 2.1 mm/s.
+        event_time: "2026-06-07T08:00"
+        source: expert_testimony
+        context_tags: [CT-3, mounting, vibration]
+      - temp_id: f17
+        item_type: reflection
+        content: When the check of the favourite cause comes back clean, drop it and look wider instead of checking it again.
+        source: expert_testimony
+        context_tags: [troubleshooting]

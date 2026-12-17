@@ -11,6 +11,12 @@ what it means, so anything Merge would change is an error in the file: a rejecte
 record, a dropped relation, an unresolved trigger, or a record disputed as a near-duplicate.
 Merge writes input by input, so load into a fresh database; after an error, delete it and fix
 the file.
+
+A case set (T7, Q34 (a)) lists case files in load order, then cross-case links between their
+turning points, named by case and temp_id. Each link is written as a similar_to / differs_from
+relation with its reason, under one input per source case, with the case linker's checks (source
+and target are turning points in different cases, the reason is not blank, no duplicate) and a
+`relation_added` merge-log entry. A link that fails a check is an error in the file.
 """
 
 from __future__ import annotations
@@ -21,7 +27,17 @@ from pathlib import Path
 import yaml
 
 from capture.merge import Merge
-from capture.schema import NA, NONE, TURNING_POINT_FIELDS, UNKNOWN, InputKind, ItemType
+from capture.schema import (
+    CROSS_CASE_RELATIONS,
+    NA,
+    NONE,
+    TURNING_POINT_FIELDS,
+    UNKNOWN,
+    InputKind,
+    ItemType,
+    RelationType,
+    TargetKind,
+)
 from capture.store import CaptureStore
 from core.config import REPO_ROOT
 
@@ -114,3 +130,75 @@ def _map_earlier(cand: dict, earlier: dict[str, str]) -> dict:
     if cand.get("trigger") in earlier:
         cand["trigger"] = earlier[cand["trigger"]]
     return cand
+
+
+@dataclass
+class LoadedSet:
+    cases: list[LoadedCase] = field(default_factory=list)
+    relation_ids: list[str] = field(default_factory=list)
+
+    def record_id(self, case_id: str, temp_id: str) -> str:
+        for loaded in self.cases:
+            if loaded.case_id == case_id:
+                if temp_id not in loaded.temp_ids:
+                    raise CaseFileError(f"case {case_id!r} has no temp_id {temp_id!r}")
+                return loaded.temp_ids[temp_id]
+        raise CaseFileError(f"case {case_id!r} is not in this set")
+
+
+def read_case_set(path: str | Path) -> dict:
+    p = Path(path)
+    data = yaml.safe_load(p.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or set(data) - {"cases", "links"} or not data.get("cases"):
+        raise CaseFileError(f"{p}: expected the keys cases and (optionally) links")
+    for n, link in enumerate(data.get("links") or [], start=1):
+        if set(link) != {"source", "type", "target", "reason"} \
+                or any(set(link[end]) != {"case", "temp_id"} for end in ("source", "target")):
+            raise CaseFileError(f"{p}: link {n} needs source and target ({{case, temp_id}}), type and reason")
+        if link["type"] not in {t.value for t in CROSS_CASE_RELATIONS}:
+            raise CaseFileError(f"{p}: link {n} has type {link['type']!r}, not similar_to or differs_from")
+    return data
+
+
+def load_case_set(store: CaptureStore, merge: Merge, path: str | Path) -> LoadedSet:
+    """Load every case file of a set through Merge, in order, then its cross-case links."""
+    data = read_case_set(path)
+    loaded = LoadedSet()
+    for case_file in data["cases"]:
+        loaded.cases.append(load_case_file(store, merge, REPO_ROOT / case_file))
+    links = data.get("links") or []
+    by_source: dict[str, list[dict]] = {}
+    for link in links:
+        by_source.setdefault(link["source"]["case"], []).append(link)
+    for case_id, case_links in by_source.items():
+        text = yaml.safe_dump({"links": case_links}, sort_keys=False, allow_unicode=True)
+        input_id = store.add_input(case_id, InputKind.document, text, source_path=_repo_relative(path))
+        for link in case_links:
+            loaded.relation_ids.append(_add_link(store, loaded, link, input_id))
+    return loaded
+
+
+def _add_link(store: CaptureStore, loaded: LoadedSet, link: dict, input_id: str) -> str:
+    source = loaded.record_id(link["source"]["case"], link["source"]["temp_id"])
+    target = loaded.record_id(link["target"]["case"], link["target"]["temp_id"])
+    rel_type, reason = RelationType(link["type"]), " ".join(str(link["reason"]).split())
+    src, tgt = store.record_brief(source), store.record_brief(target)
+    where = f"link {source} {rel_type.value} {target}"
+    if not reason:
+        raise CaseFileError(f"{where}: blank reason")
+    if src["item_type"] != ItemType.turning_point or tgt["item_type"] != ItemType.turning_point:
+        raise CaseFileError(f"{where}: both ends must be turning points")
+    if src["case_id"] == tgt["case_id"]:
+        raise CaseFileError(f"{where}: {rel_type.value} must point to another case")
+    if any(r.type == rel_type and r.target_id == target for r in store.get_relations([source])):
+        raise CaseFileError(f"{where}: the link is listed twice")
+    with store.transaction():
+        relation_id = store.insert_relation(source, rel_type, target, TargetKind.record, reason, input_id)
+        store.log_merge(input_id, source, "relation_added",
+                        {"type": rel_type.value, "target": target, "reason": "case set", "relation_id": relation_id})
+    return relation_id
+
+
+def _repo_relative(path: str | Path) -> str:
+    p = Path(path).resolve()
+    return p.relative_to(REPO_ROOT).as_posix() if p.is_relative_to(REPO_ROOT) else Path(path).name

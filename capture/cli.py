@@ -22,7 +22,7 @@ from pathlib import Path
 
 import typer
 
-from capture.fixtures import CaseFileError, load_case_file
+from capture.fixtures import CaseFileError, load_case_file, load_case_set
 from capture.runtime import CaptureApp, build_capture
 from capture.views import export_case, gaps_text, questions_text, show_text, trace_text
 from core.costs import cost_report, format_cost_report
@@ -282,6 +282,25 @@ def load_case(
     ids = list(loaded.temp_ids.values())
     typer.echo(f"Loaded case {loaded.case_id}: {len(ids)} records ({ids[0]}–{ids[-1]}) "
                f"from {len(loaded.input_ids)} input(s).")
+
+
+@app.command("load-case-set")
+def load_case_set_command(
+    file: Path = typer.Argument(..., exists=True, dir_okay=False,
+                                help="A case set (YAML): case files in load order, then cross-case links."),
+    db: str = DB_OPTION,
+) -> None:
+    """Load a set of hand-built cases through Merge, in order, then the links between their turning
+    points (T7). Use a fresh database: record IDs are given in load order."""
+    capture = _build(db)
+    try:
+        loaded = load_case_set(capture.store, capture.merge, file)
+    except CaseFileError as exc:
+        _fail(str(exc))
+    for case in loaded.cases:
+        ids = list(case.temp_ids.values())
+        typer.echo(f"Loaded case {case.case_id}: {len(ids)} records ({ids[0]}–{ids[-1]}).")
+    typer.echo(f"Added {len(loaded.relation_ids)} cross-case link(s).")
 
 
 if __name__ == "__main__":

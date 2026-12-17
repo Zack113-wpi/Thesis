@@ -45,7 +45,7 @@ APPEND_ONLY = (
     "sessions", "turns", "classifier_outputs", "novice_records", "novice_relations",
     "novice_status_events", "learner_state_log", "merge_log", "policy_decisions", "ledger_items",
     "ledger_events", "handler_replies", "unmatched_requests", "early_requests", "tp_outcomes",
-    "gate_contexts", "summaries", "leak_checks", "embedding_cache", "sim_runs",
+    "gate_contexts", "summaries", "leak_checks", "embedding_cache", "sim_runs", "sequencer_picks",
 )
 
 SCHEMA = f"""
@@ -334,6 +334,26 @@ CREATE TABLE IF NOT EXISTS sim_runs (
     last_call_id        INTEGER NOT NULL,
     created_time        TEXT NOT NULL
 );
+
+-- T7: what the case sequencer picked for a learner, and why (Q35, Q36, Q38); one row per session it
+-- started. end_stage -1 = to the lesson's end; for_record_id = the missed turning point a remedial
+-- pick is for ('none' otherwise).
+CREATE TABLE IF NOT EXISTS sequencer_picks (
+    pick_id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    learner_id     TEXT NOT NULL,
+    session_id     TEXT NOT NULL REFERENCES sessions(session_id),
+    course_id      TEXT NOT NULL,
+    lesson_id      TEXT NOT NULL,
+    case_id        TEXT NOT NULL,
+    step           TEXT NOT NULL CHECK (step IN ('anchor', 'differs_from', 'similar_to', 'return', 'remedial')),
+    start_stage    INTEGER NOT NULL,
+    end_stage      INTEGER NOT NULL,
+    cross_case     INTEGER NOT NULL,
+    for_record_id  TEXT NOT NULL,
+    reason         TEXT NOT NULL,
+    support_json   TEXT NOT NULL,
+    created_time   TEXT NOT NULL
+);
 """ + "".join(append_only_triggers(t) for t in APPEND_ONLY) + calllog.SCHEMA
 
 
@@ -402,6 +422,29 @@ class TutorStore:
                 (session_id, persona, run_index, mode, max_turns, stop_reason, novice_turns, classifier_failures,
                  first_call_id, last_call_id, now_iso()))
         return int(cur.lastrowid)
+
+    def learner_sessions(self, learner_id: str) -> list[sqlite3.Row]:
+        """A learner's sessions, oldest first."""
+        rows = self.conn.execute("SELECT * FROM sessions WHERE learner_id = ?", (learner_id,)).fetchall()
+        return sorted(rows, key=lambda r: (r["created_time"], int(r["session_id"][1:])))
+
+    def add_pick(self, *, learner_id: str, session_id: str, course_id: str, lesson_id: str, case_id: str, step: str,
+                 start_stage: int, end_stage: int | None, cross_case: bool, for_record_id: str, reason: str,
+                 support_json: str) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO sequencer_picks (learner_id, session_id, course_id, lesson_id, case_id, step, start_stage, "
+            "end_stage, cross_case, for_record_id, reason, support_json, created_time) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (learner_id, session_id, course_id, lesson_id, case_id, step, start_stage,
+             -1 if end_stage is None else end_stage, int(cross_case), for_record_id, reason, support_json, now_iso()))
+        return int(cur.lastrowid)
+
+    def picks(self, learner_id: str) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM sequencer_picks WHERE learner_id = ? ORDER BY pick_id",
+                                 (learner_id,)).fetchall()
+
+    def pick_for_session(self, session_id: str) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM sequencer_picks WHERE session_id = ?", (session_id,)).fetchone()
 
     def sim_runs(self) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT * FROM sim_runs ORDER BY run_id").fetchall()

@@ -44,6 +44,13 @@ def session_header(store: TutorStore, session_id: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _support_flags(s: LearnerState) -> str:
+    """Fading's flags (T7, Q40), if any."""
+    flags = [name for name, on in (("data hints", s.support.data_hints), ("open probes", s.support.open_probes),
+                                   ("explain reasoning", s.support.explain_reasoning)) if on]
+    return f" ({', '.join(flags)})" if flags else ""
+
+
 def state_view(store: TutorStore, session_id: str, raw_turns_in_memory: int) -> str:
     s: LearnerState = store.load_state(session_id)
     hints = " ".join(f"{k}={v}" for k, v in s.hint_level.items())
@@ -54,8 +61,10 @@ def state_view(store: TutorStore, session_id: str, raw_turns_in_memory: int) -> 
         "",
         f"Learner state (turn {s.turn}{', ENDED' if s.ended else ''}):",
         f"  stage {s.stage_id} (index {s.stage_index}) · phase {s.phase.value} · committed {_yn(s.committed)}",
-        (f"  hint level {hints} · support: start level {s.support.start_hint_level}, "
-         f"probes before hint {s.support.probes_before_hint}"),
+        (f"  hint level {hints} · support: tier {s.support.tier.value}, start level {s.support.start_hint_level}, "
+         f"probes before hint {s.support.probes_before_hint}" + _support_flags(s)),
+        (f"  stages {s.start_stage + 1} to {'the end' if s.end_stage is None else s.end_stage + 1}"
+         + (" · opened with the cross-case question" if s.cross_case else "")),
         (f"  unproductive {s.unproductive_count} · investigate turns {s.investigate_turns} · "
          f"trigger seen {_yn(s.trigger_seen)} · survival answered {_yn(s.survival_answered)}, "
          f"committed {_yn(s.survival_committed)}"),

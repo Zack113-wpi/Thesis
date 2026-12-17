@@ -21,6 +21,16 @@ class CompilerConfig(BaseModel):
     key_terms_max: int = Field(ge=1)
 
 
+class SequencerConfig(BaseModel):
+    """The case sequencer and multi-session simulations (T7, Q35, Q38, Q41)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    course: str  # default course file: the lessons `tutor next` chooses from (Q35 a)
+    remedial_per_missed_turning_point: int = Field(ge=0)  # Q38 a: at most this many remedial cases each
+    sim_max_sessions: int = Field(ge=1)  # a simulated learner stops after this many sessions
+
+
 class TutorConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -44,6 +54,9 @@ class TutorConfig(BaseModel):
     sim_max_turns: int = Field(ge=1)
     sim_runs_per_persona: int = Field(ge=1)
     compiler: CompilerConfig
+    fading_window_sessions: int = Field(ge=1)
+    fading_majority: float = Field(ge=0, lt=1)
+    sequencer: SequencerConfig
 
 
 def load_tutor_config(path: str | Path = "tutor.yaml") -> TutorConfig:

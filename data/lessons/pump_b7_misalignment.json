@@ -1,0 +1,168 @@
+{
+  "lesson_id": "pump_b7_misalignment",
+  "case_id": "pump-b7-misalignment",
+  "version": 1,
+  "reviewed": false,
+  "key_terms": [
+    "misalignment",
+    "misaligned",
+    "out of line",
+    "parallel misalignment",
+    "bearing load",
+    "bearing loading",
+    "loading the drive-end bearing",
+    "realign",
+    "realigned",
+    "realignment"
+  ],
+  "brief": {
+    "released": [
+      {
+        "item_id": "b1",
+        "text": "B-7 is one of three booster pumps at the Hillside pumping station. It lifts treated water to the hill reservoir.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R36"
+      },
+      {
+        "item_id": "b2",
+        "text": "B-7 is a 55 kW end-suction centrifugal pump on a flexible coupling, rated at 220 m³/h.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R37"
+      },
+      {
+        "item_id": "b3",
+        "text": "The vibration alarm limit on B-7 is 2.5 mm/s.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R38"
+      },
+      {
+        "item_id": "b4",
+        "text": "The B-7 motor was replaced after a winding fault on 3 May. The coupling was refitted at the same time.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R39"
+      },
+      {
+        "item_id": "b5",
+        "text": "The condition-monitoring system raised a vibration alarm on B-7 at about 06:40.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R40"
+      },
+      {
+        "item_id": "b6",
+        "text": "Drive-end bearing vibration velocity: about 1.1 mm/s before the motor job → 3.1 mm/s.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R41"
+      },
+      {
+        "item_id": "b7",
+        "text": "A low, rhythmic growl came from the drive end of the pump.",
+        "source": "expert_testimony",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R42"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "s1",
+      "turning_point_record_id": "R52",
+      "released_at_start": [],
+      "requestable_checks": [
+        {
+          "check_id": "s1-drive-end-bearing-temperature",
+          "name": "Drive-end bearing temperature",
+          "aliases": [
+            "Bearing temperature",
+            "Infrared temperature check",
+            "What is the temperature at the drive-end bearing?"
+          ],
+          "result_text": "Drive-end bearing temperature: 61 °C (usually about 45 °C).",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R46",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-discharge-flow-and-valve-position",
+          "name": "Discharge flow and valve position",
+          "aliases": [
+            "Discharge conditions",
+            "Pump output and valve setting",
+            "What's the discharge flow and how far open is the valve?"
+          ],
+          "result_text": "Discharge flow and valve position: about 210 m³/h; discharge valve fully open.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R48",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-laser-alignment-check",
+          "name": "Laser alignment check",
+          "aliases": [
+            "Coupling alignment",
+            "Pump and motor alignment",
+            "What's the offset at the coupling?"
+          ],
+          "result_text": "Laser alignment check: parallel offset 0.42 mm (tolerance 0.05 mm).",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R50",
+          "is_trigger": true
+        }
+      ],
+      "held_back_record_ids": [
+        "R43",
+        "R44",
+        "R45",
+        "R47",
+        "R49",
+        "R51",
+        "R52",
+        "R53",
+        "R54",
+        "R55"
+      ],
+      "rubric": {
+        "frame_before": "The technician was about 60 percent sure the drive-end bearing was worn.",
+        "trigger_record_id": "R51",
+        "frame_after": "The motor replacement had left the motor misaligned. The warm bearing and the growl were effects of the misalignment, not signs that the bearing was the original cause.",
+        "behavior_change": "The technician had the motor realigned to within 0.03 mm and kept the bearing in service under watch instead of ordering a bearing change.",
+        "acceptable_alternative_frames": [
+          "Coupling refit fault, with the exact installation error still unknown",
+          "Motor installation fault as the leading explanation, with motor imbalance still a possible contributor",
+          "Coupling offset as the likely source of the new symptoms, with pre-existing bearing wear still possible"
+        ],
+        "survival_question": "After seeing the Laser alignment check, does your explanation still hold? What about the check makes you keep or revise it?"
+      },
+      "hint_ladder": {
+        "1": "Which single check would best confirm or rule out your explanation?",
+        "2": "What would you expect that check to show if you’re right, and what would it mean if it showed nothing wrong?",
+        "3": "Ask for the Laser alignment check."
+      }
+    }
+  ],
+  "closing": {
+    "outcome_ids": [
+      "R56"
+    ],
+    "open_question_ids": [],
+    "reflection_ids": [
+      "R57",
+      "R58"
+    ]
+  }
+}

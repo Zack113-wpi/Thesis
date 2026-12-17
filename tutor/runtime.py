@@ -30,10 +30,12 @@ class TutorApp:
     llm: LLMClient
     embedder: Embedder
 
-    def start(self, lesson: Lesson, learner_id: str, mode: Mode = Mode.coach,
-              support: Support | None = None) -> tuple[TutorSession, TurnResult]:
+    def start(self, lesson: Lesson, learner_id: str, mode: Mode = Mode.coach, support: Support | None = None,
+              start_stage: int = 0, end_stage: int | None = None,
+              cross_case: bool = False) -> tuple[TutorSession, TurnResult]:
         return TutorSession.start(self.store, lesson, self.reader, self.config, learner_id, mode,
-                                  embedder=self.embedder, support=support, llm=self.llm)
+                                  embedder=self.embedder, support=support, llm=self.llm, start_stage=start_stage,
+                                  end_stage=end_stage, cross_case=cross_case)
 
 
 def build_tutor(

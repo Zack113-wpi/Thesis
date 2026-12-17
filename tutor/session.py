@@ -99,8 +99,9 @@ class Agents:
 
 class TutorSession:
     def __init__(self, store: TutorStore, data: LessonData, handler: RequestHandler, cfg: TutorConfig,
-                 merge: LearnerMerge, agents: Agents | None = None):
+                 merge: LearnerMerge, agents: Agents | None = None, seen_before: frozenset[str] = frozenset()):
         self.store = store
+        self.seen_before = seen_before  # Q36: what the learner was shown in earlier sessions of this lesson
         self.data = data
         self.lesson = data.lesson
         self.handler = handler
@@ -108,25 +109,34 @@ class TutorSession:
         self.merge = merge
         self.agents = agents
         self.steps: list[ModelStep] = model_steps(data) if merge.state.mode == Mode.model else []
+        # Q40 2 and Q36: checks in timeline order (their first source record's sequence)
+        self.check_order = {cid: data.records[c.source_record_id].sequence for cid, c in data.checks.items()
+                            if c.source_record_id in data.records}
 
     @classmethod
     def start(cls, store: TutorStore, lesson: Lesson, reader: CaptureReader, cfg: TutorConfig,
               learner_id: str, mode: Mode = Mode.coach, embedder: Embedder | None = None,
               support: Support | None = None, llm: LLMClient | None = None,
-              leak_embedder: Embedder | None = None) -> tuple[TutorSession, TurnResult]:
-        """Open a session and run turn 0: the brief. `support` defaults to the config's counts
-        (fading across sessions, T7, will set it from the learner's history). With `llm`, the session
-        has the classifier, summarizer and responder; the leak checker embeds with `leak_embedder`
-        (default: `embedder`)."""
+              leak_embedder: Embedder | None = None, start_stage: int = 0, end_stage: int | None = None,
+              cross_case: bool = False) -> tuple[TutorSession, TurnResult]:
+        """Open a session and run turn 0: the brief. `support` defaults to the config's counts; fading
+        (T7, `tutor/fading.py`) sets it from the learner's history. With `llm`, the session has the
+        classifier, summarizer and responder; the leak checker embeds with `leak_embedder` (default:
+        `embedder`). The sequencer's options (T7): the stage range (Q36; not in modeling mode, whose
+        walkthrough covers the whole case) and the cross-case question (Q37)."""
+        partial = start_stage > 0 or (end_stage is not None and end_stage < len(lesson.stages) - 1)
+        if mode == Mode.model and partial:
+            raise ValueError("modeling mode runs the whole lesson; a stage range needs coach or assessment mode")
         data = LessonData.load(lesson, reader)
         handler = RequestHandler(lesson, cfg, embedder, matcher=RequestMatcher(llm) if llm else None)
         support = support or Support(start_hint_level=0, probes_before_hint=cfg.probes_before_hint)
-        if mode != Mode.coach:  # no hints in assessment or modeling
-            support = support.model_copy(update={"start_hint_level": 0})
+        if mode != Mode.coach:  # no hints or fading in assessment or modeling (Q39)
+            support = Support(start_hint_level=0, probes_before_hint=support.probes_before_hint)
         agents = Agents.build(llm, store, data, cfg, leak_embedder or embedder) if llm else None
+        seen = _seen_before(store, learner_id, lesson.lesson_id) if start_stage > 0 else frozenset()
         with store.transaction():
-            merge = LearnerMerge.start(store, lesson, learner_id, mode, support)
-            session = cls(store, data, handler, cfg, merge, agents)
+            merge = LearnerMerge.start(store, lesson, learner_id, mode, support, start_stage, end_stage, cross_case)
+            session = cls(store, data, handler, cfg, merge, agents, seen)
             facts = TurnFacts(turn=0, session_start=True)
             decision = session._decide(facts, None, "")
         return session, session._finish(decision, facts, None)
@@ -176,7 +186,8 @@ class TutorSession:
                         held=held_requests(self.store, state), records=self.store.records(state.session_id),
                         lesson=self.lesson, handler=self.handler, cfg=self.cfg, model_steps=tuple(self.steps),
                         stage_start_turn=self._stage_start_turn(),
-                        investigate_turns_at_last_hint=self._investigate_turns_at_last_hint())
+                        investigate_turns_at_last_hint=self._investigate_turns_at_last_hint(),
+                        check_order=self.check_order, seen_before=self.seen_before)
         decision = decide(p)
         self.store.add_decision(state.session_id, facts.turn, state.stage_id, state.phase.value,
                                 decision.rule.value, [m.as_dict() for m in decision.moves], decision.inputs)
@@ -279,3 +290,10 @@ class TutorSession:
                 outcome="replaced" if f.replaced else "kept",
                 reason=f"change {f.change_index}" + (": replaced by the novice's exact message" if f.replaced else ""),
                 llm_call_id=c.call_ids[-1] if c.call_ids else -1)
+
+
+def _seen_before(store: TutorStore, learner_id: str, lesson_id: str) -> frozenset[str]:
+    """Everything released to the learner in their earlier sessions of this lesson (Q36: the recap at a
+    later start stage shows the check results they saw on the first visit)."""
+    return frozenset(rid for row in store.learner_sessions(learner_id) if row["lesson_id"] == lesson_id
+                     for rid in store.load_state(row["session_id"]).released_ids)

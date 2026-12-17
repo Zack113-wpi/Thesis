@@ -4,7 +4,10 @@
     tutor lesson approve <lesson file or lesson_id> [--capture-db <path>]
     tutor lesson diff <lesson> <other lesson> [--capture-db <path>] [--out <file.md>]
     tutor compile --case <case_id> [--lesson-id <id>] [--capture-db <path>] [--force] [--report <file.md>]
-    tutor run --lesson <id> --learner <id> [--mode coach|model|assessment] [--allow-unreviewed]
+    tutor run --lesson <id> --learner <id> [--mode coach|model|assessment] [--allow-unreviewed] [--no-fading]
+    tutor next --learner <id> [--course <file>] [--mode coach|assessment] [--dry-run] [--allow-unreviewed]
+    tutor sim-course [--persona <name>|all] [--learners N] [--course <file>] [--no-memory] [--quiet]
+    tutor sim-course-report --tutor-db <db> [--tutor-db <db> ...] [--out <file.md>]
     tutor state --session <id>
     tutor trace --session <id> [--turn N] [--context]
     tutor sim --lesson <id> [--persona <name>|all] [--runs N] [--mode ...] [--max-turns N] [--quiet]
@@ -18,12 +21,17 @@ per run; `sim-report` turns the runs in one or more tutor databases into a markd
 `--audit` asks the leak judge about every LLM reply sent while something was held back.
 `compile` (T6) turns a captured case into a lesson with `reviewed: false` and prints (or writes) the compile
 report; `lesson approve` sets `reviewed: true` once the lesson passes its structural checks; `lesson diff`
-compares two lessons of a case record by record. More commands arrive with their milestones (T7: next).
+compares two lessons of a case record by record. `next` (T7) asks the case sequencer for the learner's
+next lesson (tutor/sequencer.py), prints the pick, why, and the support fading set, then runs the
+session as `run` does; `--dry-run` prints the course's concepts and plans and the pick, and stops. `run`
+also applies fading in coach mode (tutor/fading.py), unless `--no-fading`. `sim-course` runs simulated
+learners session after session through `next` (Q41), and `sim-course-report` reports them.
 """
 
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -41,12 +49,15 @@ from tutor.compiler import (
     format_compile_report,
 )
 from tutor.config import load_tutor_config
+from tutor.fading import support_for
 from tutor.gate import LessonData
 from tutor.lesson import Lesson, check_lesson, load_lesson, save_lesson
 from tutor.lesson_diff import diff_lessons
 from tutor.runtime import TutorApp, build_tutor
 from tutor.schema import Mode
-from tutor.sim import load_personas, run_sim
+from tutor.sequencer import CourseError, Sequencer, format_pick, load_course, start_pick
+from tutor.sim import load_personas, run_course_sim, run_sim, sim_learner_id
+from tutor.sim_course_report import collect_course, format_course_report
 from tutor.sim_report import audit_cost, audit_run, collect, format_report
 from tutor.store import TutorStore
 from tutor.views import state_view, trace_view
@@ -64,6 +75,8 @@ SESSION = typer.Option(..., "--session", help="Session ID (S...).")
 MODE = typer.Option(Mode.coach, "--mode", help="coach, model (walkthrough) or assessment.")
 SIM_DBS = typer.Option(..., "--tutor-db", dir_okay=False, help="A tutor database with sim runs; repeat for several.")
 REPORT_OUT = typer.Option(None, "--out", dir_okay=False, help="Write the markdown here instead of printing it.")
+COURSE = typer.Option(None, "--course", dir_okay=False,
+                      help="Course file (default: sequencer.course in config/tutor.yaml).")
 COMPILE_REPORT = typer.Option(None, "--report", dir_okay=False,
                               help="Write the compile report (markdown) here instead of printing it.")
 
@@ -223,6 +236,8 @@ def run(
     mode: Mode = MODE,
     allow_unreviewed: bool = typer.Option(False, "--allow-unreviewed",
                                           help="Run a lesson that has not been reviewed (testing only)."),
+    no_fading: bool = typer.Option(False, "--no-fading",
+                                   help="Start with the config's support, not the one fading sets (coach mode)."),
     tutor_db: Path = TUTOR_DB,
     capture_db: Path = CAPTURE_DB,
 ) -> None:
@@ -234,7 +249,55 @@ def run(
     tutor = _build(tutor_db, capture_db)
     try:
         _check_structure(script, tutor)
-        _run(tutor, script, learner.strip(), mode)
+        support = None
+        if mode == Mode.coach and not no_fading:
+            support = support_for(tutor.store, learner.strip(), tutor.config)
+            typer.echo(f"Support (fading): tier {support.tier.value}, start at hint level {support.start_hint_level}, "
+                       f"probes before a hint {support.probes_before_hint}. Basis: {support.basis}.")
+        _run(tutor, script, learner.strip(), mode, lambda: tutor.start(script, learner.strip(), mode, support))
+    finally:
+        tutor.store.conn.close()
+        tutor.reader.close()
+
+
+@app.command("next")
+def next_lesson(
+    learner: str = typer.Option(..., "--learner", help="Learner ID."),
+    course: Path = COURSE,
+    mode: Mode = MODE,
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the course's plan and the pick, and stop."),
+    allow_unreviewed: bool = typer.Option(False, "--allow-unreviewed",
+                                          help="Allow lessons that have not been reviewed (testing only)."),
+    tutor_db: Path = TUTOR_DB,
+    capture_db: Path = CAPTURE_DB,
+) -> None:
+    """The case sequencer's pick for the learner's next session (T7), then that session, interactively."""
+    if mode == Mode.model:
+        _fail("tutor next runs coach or assessment sessions; use tutor run for modeling mode.")
+    if not learner.strip():
+        _fail("The learner ID is empty.")
+    learner = learner.strip()
+    tutor = _build(tutor_db, capture_db)
+    try:
+        try:
+            script_course = load_course(course or tutor.config.sequencer.course, tutor.config.lessons_dir,
+                                        tutor.reader, allow_unreviewed)
+        except CourseError as exc:
+            _fail(str(exc))
+        seq = Sequencer(script_course, tutor.reader, tutor.store, tutor.config)
+        result = seq.next(learner, mode)
+        if dry_run:
+            typer.echo(seq.explain() + "\n")
+        for note in result.notes:
+            typer.echo(f"Note: {note}")
+        if result.pick is None:
+            typer.echo(f"Nothing left for learner {learner} in course {script_course.course_id}.")
+            return
+        pick = result.pick
+        typer.echo(format_pick(learner, pick, mode) + "\n")
+        if dry_run:
+            return
+        _run(tutor, pick.lesson, learner, mode, lambda: start_pick(tutor, script_course, pick, learner, mode))
     finally:
         tutor.store.conn.close()
         tutor.reader.close()
@@ -259,11 +322,11 @@ def _check_structure(script: Lesson, tutor: TutorApp) -> None:
         _fail(f"Lesson {script.lesson_id} fails {len(problems)} structural check(s); fix it before running it.")
 
 
-def _run(tutor: TutorApp, script, learner: str, mode: Mode) -> None:
+def _run(tutor: TutorApp, script, learner: str, mode: Mode, start: Callable[[], tuple] | None = None) -> None:
     conn = tutor.store.conn
     first_call = conn.execute("SELECT COALESCE(MAX(call_id), 0) FROM llm_calls").fetchone()[0]
     echo_input = not sys.stdin.isatty()  # a piped or scripted session: show each message in the transcript
-    session, result = tutor.start(script, learner, mode)
+    session, result = start() if start else tutor.start(script, learner, mode)
     sid = session.session_id
     note = "" if script.reviewed else " · UNREVIEWED lesson"
     typer.echo(f"Session {sid} · lesson {script.lesson_id} v{script.version} · mode {mode.value} · "
@@ -363,6 +426,82 @@ def sim(
     finally:
         tutor.store.conn.close()
         tutor.reader.close()
+
+
+@app.command("sim-course")
+def sim_course(
+    persona: str = typer.Option("all", "--persona", help="A persona from prompts/tutor/sim_personas.md, or all."),
+    learners: int = typer.Option(1, "--learners", min=1, help="Simulated learners per persona."),
+    first: int = typer.Option(1, "--first", min=1, help="Number of the first learner (learner IDs sim7-<persona>-<n>)."),
+    course: Path = COURSE,
+    no_memory: bool = typer.Option(False, "--no-memory",
+                                   help="The simulated novice starts every session blank (Q41 a)."),
+    max_sessions: int = typer.Option(None, "--max-sessions", min=1,
+                                     help="Most sessions per learner (default: sequencer.sim_max_sessions)."),
+    max_turns: int = typer.Option(None, "--max-turns", min=1, help="Most novice turns per session (default: sim_max_turns)."),
+    allow_unreviewed: bool = typer.Option(False, "--allow-unreviewed",
+                                          help="Allow lessons that have not been reviewed (testing only)."),
+    quiet: bool = typer.Option(False, "--quiet", help="One line per session instead of the conversation."),
+    tutor_db: Path = TUTOR_DB,
+    capture_db: Path = CAPTURE_DB,
+) -> None:
+    """Run simulated learners session after session through the case sequencer (T7, Q41)."""
+    personas = load_personas()
+    names = list(personas) if persona == "all" else [persona]
+    if unknown := [n for n in names if n not in personas]:
+        _fail(f"Unknown persona {unknown[0]!r}; known: {', '.join(personas)}, or all.")
+    tutor = _build(tutor_db, capture_db)
+    try:
+        try:
+            script_course = load_course(course or tutor.config.sequencer.course, tutor.config.lessons_dir,
+                                        tutor.reader, allow_unreviewed)
+        except CourseError as exc:
+            _fail(str(exc))
+        first_call = tutor.store.last_call_id()
+        for name in names:
+            for index in range(first, first + learners):
+                typer.echo(f"== learner {sim_learner_id(name, index)}")
+                say = None if quiet else (lambda role, text: typer.echo(f"{'tutor' if role == 'tutor' else 'novice'}> "
+                                                                        f"{text}\n"))
+                show = (lambda p: typer.echo(f"-- {p.step.value}: {p.lesson.lesson_id} ({p.stages_text()}), "
+                                             f"tier {p.support.tier.value}, start level {p.support.start_hint_level}"))
+                runs = run_course_sim(tutor, script_course, name, index, Mode.coach, not no_memory, max_sessions,
+                                      max_turns, personas, say, show)
+                for r in runs:
+                    outcomes = ", ".join(o["outcome"] for o in tutor.store.tp_outcomes(r.session_id)) or "none"
+                    typer.echo(f"-> {r.session_id}: {r.stop_reason} after {r.novice_turns} novice turns; {outcomes}")
+        typer.echo(format_cost_report(cost_report(tutor.store.conn, tutor.models, after_call_id=first_call)))
+    finally:
+        tutor.store.conn.close()
+        tutor.reader.close()
+
+
+@app.command("sim-course-report")
+def sim_course_report(
+    tutor_dbs: list[Path] = SIM_DBS,
+    out: Path = REPORT_OUT,
+) -> None:
+    """Report on multi-session simulations: picks, starting support, outcomes, cost (T7)."""
+    for db in tutor_dbs:
+        if not db.exists():
+            _fail(f"No tutor database at {db}.")
+    cfg = load_tutor_config()
+    models = load_models_config()
+    rows = collect_course(tutor_dbs, models, cfg.lessons_dir)
+    if not rows:
+        _fail(f"No sequencer-picked sim sessions in {', '.join(str(d) for d in tutor_dbs)}.")
+    header = ["# T7 multi-session simulations", "",
+              f"Generated {datetime.now(UTC).date().isoformat()} by `tutor sim-course-report` from "
+              + ", ".join(f"`{d.name}`" for d in tutor_dbs) + ".",
+              (f"Config: fading_window_sessions {cfg.fading_window_sessions}, fading_majority {cfg.fading_majority}, "
+               f"probes_before_hint {cfg.probes_before_hint}, turns_before_ladder {cfg.turns_before_ladder}, "
+               f"sim_max_turns {cfg.sim_max_turns}, sim_max_sessions {cfg.sequencer.sim_max_sessions}.")]
+    text = format_course_report(rows, header)
+    if out:
+        out.write_text(text + "\n", encoding="utf-8")
+        typer.echo(f"Wrote {out}.")
+    else:
+        typer.echo(text)
 
 
 @app.command("sim-report")

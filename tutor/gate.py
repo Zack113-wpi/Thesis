@@ -33,6 +33,7 @@ from tutor.schema import (
     Mode,
     Move,
     NoviceRecord,
+    Phase,
 )
 from tutor.turn import Decision, MoveStep
 
@@ -129,6 +130,14 @@ def expert_sequence(d: LessonData, stage: Stage) -> tuple[list[str], list[str]]:
     return before, after
 
 
+# T7: fixed wording the responder is told to use as written (Q37, Q40 4); the templates use it too.
+CROSS_CASE_QUESTION = ("This looks like a case you have worked on before. What would you check before assuming "
+                       "the same cause?")
+EXPLAIN_REASONING = ("This time, explain your reasoning as you go: why you want each check, and what you "
+                     "expect it to show.")
+PARTIAL_CLOSE = "We'll come back to this case later."
+
+
 def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[NoviceRecord]) -> tuple[str, list[str]]:
     """The move and its parameters as the responder reads them, and the capture records it shows."""
     p, m = step.params, step.move
@@ -140,13 +149,28 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
             lines.append("Checks the novice can ask for (names only): " + "; ".join(p["menu"]))
         if p.get("new_checks"):
             lines.append("New checks the novice can now ask for (names only): " + "; ".join(p["new_checks"]))
+        if p.get("explain_reasoning"):
+            lines.append(f'Tell them, as written: "{EXPLAIN_REASONING}"')
         if "walkthrough_steps" in p:
             lines.append(f"Then say you will walk them through how the expert investigated, in "
                          f"{p['walkthrough_steps']} steps: they send any message to go on, and can ask questions "
                          "along the way.")
+        elif p.get("cross_case"):
+            lines.append(f'Then ask this question, as written, and nothing else: "{CROSS_CASE_QUESTION}" '
+                         "Do not say which earlier case, or how it might differ.")
         else:
             lines.append("Then ask for the problem, an explanation and a first check.")
         body = "\n".join(lines)
+    elif m == Move.recap:
+        lines = [("The novice has worked on this case before, up to an earlier turning point. Recap the story so "
+                  "far, briefly: the data they had, the checks and their results, and what the expert did at each "
+                  "earlier turning point, with source and confidence. Then the case continues.")]
+        lines += [f"- {_item(d, d.items[i])}" for i in p["item_ids"]]
+        lines += [f"- {_check(d, d.checks[c])}" for c in p["check_ids"]]
+        recs = [d.records[r] for r in p["record_ids"]]
+        lines += [f"- {_record(r)}" for r in recs]
+        body = "\n".join(lines)
+        shown = [r.record_id for r in recs]
     elif m == Move.prompt_frame:
         body = "Ask the novice for what is missing from their frame: " + ", ".join(p["missing"]) + "."
     elif m == Move.prompt_commit:
@@ -158,6 +182,9 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
     elif m == Move.probe:
         body = ("Ask what they will check first, and why." if p["focus"] == "first_check"
                 else "Ask an open question about their current explanation and the data so far.")
+        if state.support.open_probes:  # Q40 3: the independent tier
+            body = ("Ask one short, open question about their own plan or reasoning. Do not point at any item, "
+                    "check or part of the system, and do not ask them to justify a check.")
     elif m == Move.deflect_probe:
         qs = [r.content for r in records if r.record_id in p["question_ids"]]
         body = "Turn the novice's question back to them with a probe; do not answer it."
@@ -167,6 +194,8 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
         body = "Reply to the check requests:\n" + "\n".join(f"- {_reply(d, r)}" for r in p["replies"])
     elif m == Move.hint:
         body = f"Give hint level {p['level']}: {p['text']}"
+        if p.get("starting"):
+            body = f"Give this hint now, after their commitment (hint level {p['level']}): {p['text']}"
         if "released_check_id" in p:
             body += f"\nRelease this check result with the hint:\n- {_check(d, d.checks[p['released_check_id']])}"
     elif m == Move.survival_prompt:
@@ -193,6 +222,10 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
     elif m == Move.reflect_prompt:
         body = ("Ask where the novice's thinking split from the expert's, and which check they would do "
                 "differently.")
+    elif m == Move.close and p.get("partial"):
+        body = _with_question(p, records, (
+            f'Close this part of the case without saying how it ends. Say, as written: "{PARTIAL_CLOSE}" '
+            "Then ask the novice for a short summary of how the problem changed for them so far."))
     elif m == Move.close:
         ids = [*p["outcome_ids"], *p["open_question_ids"], *p["reflection_ids"]]
         lines = [("Close the case: the outcome, open questions and the expert's retrospective. Then ask the "
@@ -255,8 +288,12 @@ def released_texts(data: LessonData, state: LearnerState) -> list[str]:
 
 
 def hint_text(data: LessonData, state: LearnerState) -> str | None:
-    """The current stage's hint text at the current level (1-3), if any."""
+    """The current stage's hint text at the current level (1-3), once it has been given. No hint is
+    given in the frame phase (Q15), so a stage that starts above level 0 (fading, T7) has its starting
+    hint only from the move after the commit (Q40 1a)."""
     level = state.hint_level[state.stage_id]
+    if state.phase in (Phase.brief, Phase.frame):
+        return None
     if 1 <= level <= HINT_MAX_BEFORE_REVEAL:
         return data.stage(state.stage_id).hint_ladder.text(level)
     return None

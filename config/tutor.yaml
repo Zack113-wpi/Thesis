@@ -72,3 +72,22 @@ compiler:
   alternative_frames_max: 3
   # Key terms for the whole lesson (the mock lesson has 11).
   key_terms_max: 20
+
+# Fading across sessions (Q13, Q39 (a), decided 2026-12-16; T7). At each coach session's start, code
+# counts the turning-point outcomes of the learner's last fading_window_sessions finished coach or
+# assessment sessions that have at least one outcome. More than fading_majority of them missed: the
+# supported tier (start at hint level 1, given with the first move after the commit; level-1 hints
+# release data). More than fading_majority reached unprompted: the independent tier
+# (probes_before_hint + 1, open probes, the novice asked to explain their reasoning as they go).
+# Otherwise the default. Set afresh each session against the values above; tiers don't build up.
+fading_window_sessions: 2
+fading_majority: 0.5
+
+# Case sequencer (T7): `tutor next --learner <id>`.
+sequencer:
+  # The course file (Q35 a): the lessons the sequencer chooses from, one per case.
+  course: data/courses/pump_low_flow.yaml
+  # Q38 (a): a missed turning point brings in at most this many remedial cases (similar_to it).
+  remedial_per_missed_turning_point: 1
+  # Multi-session simulations (Q41): a simulated learner stops after this many sessions.
+  sim_max_sessions: 8

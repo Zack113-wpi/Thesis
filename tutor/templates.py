@@ -8,7 +8,13 @@ templates work for any case.
 
 from __future__ import annotations
 
-from tutor.gate import LessonData, expert_sequence
+from tutor.gate import (
+    CROSS_CASE_QUESTION,
+    EXPLAIN_REASONING,
+    PARTIAL_CLOSE,
+    LessonData,
+    expert_sequence,
+)
 from tutor.schema import LearnerState, Move
 from tutor.turn import Decision, MoveStep
 
@@ -54,11 +60,21 @@ def _step(data: LessonData, step: MoveStep, state: LearnerState, last: bool) -> 
             lines.append("Checks you can ask for: " + "; ".join(p["menu"]) + ".")
         if p.get("new_checks"):
             lines.append("New checks you can now ask for: " + "; ".join(p["new_checks"]) + ".")
+        if p.get("explain_reasoning"):
+            lines.append(EXPLAIN_REASONING)
         if "walkthrough_steps" in p:
             lines.append(f"Next I'll walk you through how the expert investigated, in {p['walkthrough_steps']} steps. "
                          "Send any message to go on, or ask a question along the way.")
+        elif p.get("cross_case"):
+            lines.append(CROSS_CASE_QUESTION)
         else:
             lines.append("What do you think the problem is, what might explain it, and what would you check first?")
+        return "\n".join(lines)
+    if m == Move.recap:
+        lines = ["Where we left this case last time:"]
+        lines += [f"- {data.items[i].text}" for i in p["item_ids"]]
+        lines += [f"- {data.checks[c].result_text}" for c in p["check_ids"]]
+        lines += [f"- {_record_text(data, r)}" for r in p["record_ids"]]
         return "\n".join(lines)
     if m == Move.prompt_frame:
         wanted = [_MISSING[x] for x in p["missing"] if x in _MISSING]
@@ -73,6 +89,8 @@ def _step(data: LessonData, step: MoveStep, state: LearnerState, last: bool) -> 
                      + "; the result comes once you have committed.")
         return text
     if m == Move.probe:
+        if state.support.open_probes:
+            return "Where are you going with this?"
         if p["focus"] == "first_check":
             return "What will you check first, and why?"
         return "How does the data so far fit your explanation?"
@@ -108,6 +126,8 @@ def _step(data: LessonData, step: MoveStep, state: LearnerState, last: bool) -> 
         return "\n".join(lines)
     if m == Move.reflect_prompt:
         return "Where did your thinking split from the expert's, and which check would you do differently?"
+    if m == Move.close and p.get("partial"):
+        return _question_line(p) + PARTIAL_CLOSE + " In a few sentences, how did the problem change for you so far?"
     if m == Move.close:
         ids = [*p["outcome_ids"], *p["open_question_ids"], *p["reflection_ids"]]
         lines = ["The case closes here:"] + [f"- {_record_text(data, r)}" for r in ids]

@@ -1,0 +1,42 @@
+# T7 fixture set: the P-101 reference case and four invented cases linked to it (Q33 (a), Q34 (a)).
+#
+# Loaded by `capture load-case-set data/cases/t7/case_set.yaml --db <fresh db>`. Cases load in the
+# order below, so the reference case keeps R1-R35 and the lessons built on it still match. The links
+# are then added between turning points, named by case and temp_id, with the reasons below. The
+# reasons are for the reviewer and the sequencer's log; the tutor never shows them to a learner.
+
+cases:
+  - data/cases/pump_low_flow/reference_case.yaml
+  - data/cases/t7/pump_b7_misalignment.yaml
+  - data/cases/t7/fan_ct3_imbalance.yaml
+  - data/cases/t7/pump_p102_bearing.yaml
+  - data/cases/t7/pump_cw2_offcurve.yaml
+
+links:
+  - source: {case: pump-b7-misalignment, temp_id: b17}
+    type: differs_from
+    target: {case: pump-p101-ref, temp_id: c16}
+    reason: >-
+      Both follow a coupling job, with drive-end vibration and a noise that suggested another cause.
+      At P-101 the alignment check came back fine and misalignment was dropped; at B-7 it came back
+      well out of tolerance and misalignment was confirmed.
+  - source: {case: fan-ct3-imbalance, temp_id: f13}
+    type: similar_to
+    target: {case: pump-p101-ref, temp_id: c16}
+    reason: >-
+      In both, a normal result on the check of the favoured cause (alignment at P-101, balance at CT-3)
+      made the expert drop it and admit the cause was unknown. A fan, not a pump, with other tools.
+  - source: {case: pump-p102-bearing, temp_id: d12}
+    type: similar_to
+    target: {case: pump-p101-ref, temp_id: c16}
+    reason: >-
+      In both, a normal result on the check of the favoured cause (alignment at P-101, the bearing
+      spectrum at P-102) made the expert drop it and admit the cause was unknown. The same plant and
+      pump model.
+  - source: {case: pump-cw2-offcurve, temp_id: e13}
+    type: similar_to
+    target: {case: pump-p101-ref, temp_id: c23}
+    reason: >-
+      In both, the vibration followed the flow through the pump (the discharge valve at P-101, the
+      building's demand at CW-2), and the expert moved from a mechanical fault to the pump running too
+      far back on its curve.

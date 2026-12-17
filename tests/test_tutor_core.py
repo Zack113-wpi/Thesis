@@ -980,7 +980,8 @@ def test_gate_sweep_every_non_reveal_move_in_every_phase(start, reader, lesson):
                     _assert_clean(ctx.text, data, k, revealed_through,
                                   f"stage {stage.stage_id} · {phase.value} · level {level} · {step.move.value}")
                     covered.add(step.move)
-    assert covered == set(Move) - {Move.reveal, Move.close, Move.model_step}  # model_step: test_tutor_modes
+    # model_step: test_tutor_modes; recap (earlier stages' reveals, T7): test_fading_sequencer
+    assert covered == set(Move) - {Move.reveal, Move.close, Move.model_step, Move.recap}
 
 
 def test_gate_over_scripted_sessions(start, store, lesson, reader, cfg):

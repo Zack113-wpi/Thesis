@@ -1,0 +1,142 @@
+# T7 fixture (invented, not captured from an expert): a remedial case for the P-101 reference case's
+# second turning point.
+#
+# The vibration follows the flow through the pump, and the expert moves from a mechanical fault to the
+# pump running too far back on its curve, as at P-101, on a building's chilled-water pump. Loaded by
+# `capture load-case-set data/cases/t7/case_set.yaml`; records hand-extracted from pump_cw2_account.md.
+
+case_id: pump-cw2-offcurve
+inputs:
+  - kind: document
+    text_file: data/cases/t7/pump_cw2_account.md
+    records:
+      - temp_id: e1
+        item_type: system_context
+        content: CW-2 is one of two chilled-water pumps serving Harbour House, a nine-storey office building.
+        source: documented
+        context_tags: [CW-2, chilled water]
+      - temp_id: e2
+        item_type: system_context
+        content: CW-2 is a 30 kW fixed-speed end-suction centrifugal pump, rated at 150 m³/h. The air-handling units' control valves throttle the chilled-water flow to match the building's demand.
+        source: documented
+        context_tags: [CW-2, chilled water, control valves]
+      - temp_id: e3
+        item_type: system_context
+        content: The vibration alarm limit on CW-2 is 2.8 mm/s.
+        source: documented
+        context_tags: [CW-2, condition monitoring]
+      - temp_id: e4
+        item_type: observation
+        content: In late August a contractor made energy-saving changes to the chilled-water controls.
+        event_time: late August 2026
+        source: documented
+        context_tags: [CW-2, building management system, maintenance history]
+      - temp_id: e5
+        item_type: observation
+        content: From the first week of September, CW-2 raised vibration alarms most nights between about 00:30 and 05:00, and they cleared by the morning.
+        raw_value: alarms most nights, about 00:30-05:00, cleared by morning
+        event_time: September 2026
+        source: documented
+        context_tags: [CW-2, condition monitoring, vibration]
+      - temp_id: e6
+        item_type: observation
+        content: The night security guard reported a rumbling noise from the plant room.
+        event_time: September 2026
+        source: expert_testimony
+        context_tags: [CW-2, noise]
+      - temp_id: e7
+        item_type: hypothesis
+        content: The bearings were worn. CW-2 was twelve years old and had never had its bearings changed.
+        event_time: "2026-09-15"
+        source: expert_testimony
+        confidence: medium
+        context_tags: [CW-2, bearings]
+        relations:
+          - {type: led_to, target: e8, note: "Worn bearings run hot, so the technician checked their temperatures."}
+      - temp_id: e8
+        item_type: action
+        content: During a night alarm the technician checked the bearing temperatures.
+        event_time: "2026-09-16T01:30"
+        source: expert_testimony
+        context_tags: [CW-2, bearings, temperature]
+        relations:
+          - {type: led_to, target: e9, note: "The reading this check gave."}
+      - temp_id: e9
+        item_type: observation
+        content: The bearing temperatures were 38 °C at both ends, normal for this pump.
+        raw_value: 38 °C at both ends
+        event_time: "2026-09-16T01:30"
+        source: documented
+        context_tags: [CW-2, bearings, temperature]
+      - temp_id: e10
+        item_type: action
+        content: The technician pulled two weeks of building management system trends for the vibration and for the building's chilled-water demand.
+        event_time: "2026-09-16T09:00"
+        source: expert_testimony
+        context_tags: [CW-2, building management system, trends]
+        relations:
+          - {type: led_to, target: e11, note: "What the trends showed."}
+      - temp_id: e11
+        item_type: observation
+        content: The vibration rose each evening as the building's chilled-water demand fell and dropped each morning as it rose. It was high whenever the demand was under about 30 % of design.
+        raw_value: vibration high whenever demand under about 30 % of design; normal above
+        event_time: "2026-09-16T09:00"
+        source: documented
+        context_tags: [CW-2, building management system, vibration, demand]
+        relations:
+          - {type: supports, target: e12, note: "The trends are why the technician saw the vibration follow the demand."}
+      - temp_id: e12
+        item_type: cue
+        content: 'The vibration followed the building''s demand: "Worn bearings don''t care how many offices are empty."'
+        event_time: "2026-09-16T09:00"
+        source: expert_testimony
+        context_tags: [CW-2, vibration, demand]
+      - temp_id: e13
+        item_type: turning_point
+        content: Seeing the vibration follow the building's demand, the technician stopped treating it as worn bearings and saw the pump running too far back on its curve at night.
+        event_time: "2026-09-16T09:00"
+        source: expert_testimony
+        context_tags: [CW-2, pump curve]
+        frame_before: Worn bearings in a twelve-year-old pump.
+        trigger: e12
+        frame_after: A hydraulic problem. At night, with most of the control valves shut, the pump was running too far back on its curve.
+        behavior_change: Stopped looking at the bearings and went looking for what had changed in the chilled-water flow.
+      - temp_id: e14
+        item_type: hypothesis
+        content: At night, with most of the control valves shut, the pump had too little flow through it and was running too far back on its curve.
+        event_time: "2026-09-16T09:00"
+        source: expert_testimony
+        confidence: high
+        context_tags: [CW-2, pump curve]
+      - temp_id: e15
+        item_type: evidence
+        content: The contractor's energy-saving work had closed the chilled-water bypass valve that used to keep a minimum flow through the pumps.
+        event_time: "2026-09-16T11:00"
+        source: expert_testimony
+        context_tags: [CW-2, bypass valve]
+        relations:
+          - {type: supports, target: e14, note: "With the bypass closed, nothing kept a minimum flow through the pump at night."}
+      - temp_id: e16
+        item_type: decision
+        content: The technician had the bypass valve reopened partway, to keep about 30 % of design flow through the pump at night.
+        event_time: "2026-09-16T14:00"
+        source: expert_testimony
+        context_tags: [CW-2, bypass valve]
+      - temp_id: e17
+        item_type: alternative
+        content: Fit a variable-speed drive, so the pump slows down at low demand.
+        source: expert_testimony
+        context_tags: [CW-2, variable-speed drive]
+        relations:
+          - {type: alternative_to, target: e16, note: "The technician called this the better long-term fix."}
+      - temp_id: e18
+        item_type: outcome
+        content: The night alarms stopped, and the vibration has stayed under 1.5 mm/s at night since.
+        event_time: late September 2026
+        source: expert_testimony
+        context_tags: [CW-2, vibration]
+      - temp_id: e19
+        item_type: reflection
+        content: When vibration comes and goes with the load, look at where the pump runs on its curve before looking at the bearings.
+        source: expert_testimony
+        context_tags: [pump curve, bearings]
