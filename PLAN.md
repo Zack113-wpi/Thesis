@@ -23,6 +23,8 @@ Progress:
 - **T7 done:** 563 offline tests, 65 of them new, and the live tutor tests pass. Report: `reports/t7_2026-12-17.md`; simulation tables: `reports/t7_2026-12-17_sims.md` (run 2) and `reports/t7_2026-12-17_sims_run1.md` (run 1, comparison only); compile reports: `reports/t7_compile_*.md`. The four compiled lessons `pump_b7_misalignment`, `fan_ct3_imbalance`, `pump_p102_bearing` and `pump_cw2_offcurve` await review (`reviewed: false`). Live cost ≈ $4.20. Q42 and Q43 raised.
 - Q42 (b) and Q43 (b) decided 2026-12-17 and applied at the start of T8: 572 offline tests, 9 of them new; live checks ≈ $0.85. Report: `reports/t7_decisions_2026-12-17.md`. See "Added after T7" at the end.
 - **T8 started 2026-12-17.** Proposal: `reports/t8_proposal_2026-12-17.md` (the end-to-end script, and two capture changes to measure first). Q44–Q47 raised.
+- Q44 (a), Q45 (b), Q46 (b) and Q47 (a), and the smaller choices in the proposal's §5, decided 2026-12-17.
+- **T8 built 2026-12-17, stopped at the review:** 590 offline tests, 18 of them new. Report: `reports/t8_2026-12-17.md`; end-to-end report so far: `reports/t8_2026-12-17_e2e.md`; compile report: `reports/t8_compile_pump_p101_e2e.md`. Q45 (b) and Q46 (b) measured with two harness runs and kept. The end-to-end run captured C6's second turning point (H6), but its lesson fails a structural check that no edit to the lesson can fix: Q48 raised. The sessions wait for Q48 and your review. Live cost ≈ $1.09.
 Deadline: 2027-05-01.
 
 ---
@@ -950,7 +952,7 @@ Recommendation: (b), at the start of T8.
 
 Result: replaying run 2's requests, 13 now get "not available at this point" for an outcome the close gives; the matcher prompt gained three rules from live checks (`reports/t7_decisions_2026-12-17.md` §1).
 
-**Q44 (raised at T8). Where the review and approval go in the end-to-end script.** See `reports/t8_proposal_2026-12-17.md` §4.
+**Q44 (raised at T8). Where the review and approval go in the end-to-end script. Decided 2026-12-17: the recommendation.** See `reports/t8_proposal_2026-12-17.md` §4.
 
 - (a) `e2e run` stops after the compile for your review; `e2e resume <run folder>` runs the sessions and the report, and refuses an unreviewed lesson.
 - (b) One unattended run on the unreviewed lesson (`--allow-unreviewed`), labelled as such in the report.
@@ -958,7 +960,7 @@ Result: replaying run 2's requests, 13 now get "not available at this point" for
 
 Recommendation: (a), with (b) as a flag for test runs.
 
-**Q45 (raised at T8). Capturing C6's second turning point.** The detector never proposed it because the captured case has no frame after (no hypothesis after misalignment is ruled out), and no gap rule asks for one. Retyping the valve drop as a cue doesn't help (4 replayed detector calls, all empty); a frame-after question gets the synthetic expert's `reframe` passage (3 of 3 wordings).
+**Q45 (raised at T8). Capturing C6's second turning point. Decided 2026-12-17: the recommendation.** The detector never proposed it because the captured case has no frame after (no hypothesis after misalignment is ruled out), and no gap rule asks for one. Retyping the valve drop as a cue doesn't help (4 replayed detector calls, all empty); a frame-after question gets the synthetic expert's `reframe` passage (3 of 3 wordings).
 
 - (a) Leave capture as it is; the end-to-end lesson has one stage, and the report says why.
 - (b) An eighth gap rule, `missing_frame`: a decision with no hypothesis before it still standing (each ruled out, contradicted or revised). Measured with a harness run (about $0.20).
@@ -966,20 +968,28 @@ Recommendation: (a), with (b) as a flag for test runs.
 
 Recommendation: (b), measured before the end-to-end run.
 
-**Q46 (raised at T8). Q20's capture-side change.**
+**Q46 (raised at T8). Q20's capture-side change. Decided 2026-12-17: the recommendation.**
 
 - (a) Leave capture as it is (the compiler handles restatements, T6).
 - (b) Tighten "same" in the pair checker's prompt, measured: the C6 pair experiment (about $0.01), then a harness run with Q45 and Q46 together (about $0.20).
 
 Recommendation: (b), measured; back to (a) if the extra re-asks cost recovered items.
 
-**Q47 (raised at T8). The simulated sessions in the end-to-end run.**
+**Q47 (raised at T8). The simulated sessions in the end-to-end run. Decided 2026-12-17: the recommendation.**
 
 - (a) 5 personas × 2 sessions, coach mode (about $1).
 - (b) 5 personas × 5 sessions (about $2.50), T5's size.
 - (c) A course through `tutor next` (the C6 case has no links, so one lesson again).
 
 Recommendation: (a).
+
+**Q48 (raised at T8). A turning point whose trigger cue no check is linked to.** In both live end-to-end runs, the extractor wrote the second turning point from the `reframe` answer, with a trigger cue from the same answer ("The valve was the point where…"). The observation a novice can ask for (the vibration dropping when the valve was opened) came from a later answer and is linked to the decision, not to that cue. `trigger_mismatch` (a T1 consistency check; the spec asks only for exactly one trigger check per stage) then fails. No edit to the lesson file can fix it, and the tutor needs a trigger check, so the lesson can't be approved. See `reports/t8_2026-12-17.md` §4 and §7.
+
+- (a) Accept the LLM's trigger check at review, as Q30 does for an unknown trigger: when none of a stage's checks is linked to its known trigger cue, the trigger check may be any of the stage's own checks; the compile report flags it, and your review is the guard. This changes a lesson check.
+- (b) An author command that adds a relation in capture by hand (for example `capture relate R47 supports R31`), under Merge's checks. This is a new write path, with a new input kind (a schema change).
+- (c) A capture step that, after each answer, proposes links between the new records and the case's turning-point triggers. This is a new agent step, measured with a harness run (about $0.25).
+
+Recommendation: (a) now; (c) after T8 with the other capture follow-ups.
 
 ## 10. Smaller choices I made (say if you want any changed)
 
@@ -1318,3 +1328,10 @@ Added after T7 (Q42 b, Q43 b; 2026-12-17):
   - The close (or anything that releases a closing outcome) closes the open check requests that the outcome answered.
   - The matcher prompt gained three rules, each from a live check: a generic request ("another check or finding", "anything else") matches no outcome either; asking to do a check that no candidate gives, when an outcome says what it found, is asking for that outcome; and when the message asks for several checks, each request matches only its own.
 - **The `struggling` persona (Q42 b):** a fifth section in `prompts/tutor/sim_personas.md`, domain-free like the others. `--persona all` now runs five personas.
+
+Added at T8 (Q44 a, Q45 b, Q46 b, Q47 a; 2026-12-17):
+- **The eighth gap rule, `missing_frame` (Q45 b):** in `capture/supervisor.py`, a decision with no earlier hypothesis still standing when it was made. A hypothesis stops standing once a record earlier than the decision rules it out, contradicts it or revises it, or once its status is `revised`; disputed hypotheses don't count. Answers go before the decision (`answer_placement: missing_frame: before_target`). The question writer's prompt describes it like the other seven.
+- **The pair checker's "same" (Q46 b):** "same" now means the new record adds nothing; one that adds a detail (a value, time, duration, condition, reason or result) is "different". Naming the case's equipment, or giving the same time or value another way, is not a detail. `render_for_pair` now shows each record's event time, so a time the earlier record already holds is not taken as new.
+- **Compiler fix (found at T8):** a turning point that is a restatement, or that another stage-making turning point revises, no longer makes a stage of its own (`tutor/assignment.py`, `stage_turning_points`). Before, a turning point told twice gave two stages.
+- **The compiler's "adds something" flag (found at T8):** it now skips notes that say the record adds *no* detail ("adds no", "adds nothing", "does not add"). The Q46 prompt words most "same" notes that way, and the old pattern flagged them.
+- **The end-to-end script (`e2e/`, console script `e2e`):** `e2e run <scenario>`, `e2e resume <run folder>`, `e2e report <run folder>`. A run folder (`data/db/e2e/<scenario>_<time>/`) holds `run.json`, `capture.db`, `tutor.db`, the lesson `<case>_e2e.json`, `capture_report.md`, `compile_report.md` and `capture_export.json`. `run` stops after the compile for your review (Q44 a); `resume` refuses an unreviewed lesson and a lesson failing its structural checks; `--allow-unreviewed` runs straight through and the report says so in its title. Sessions: every persona × 2, coach mode (Q47 a). The combined report (`reports/t8_<date>_e2e.md`) has the capture report, the lesson's stages with the compile flags and checks, T5's session tables, the "not recorded" requests as follow-up questions, and cost per phase. It is written even when the compile fails, and when an `--allow-unreviewed` run stops on a lesson failing its structural checks. `e2e report --out <file>` writes a one-off copy and leaves the run's own report path alone.

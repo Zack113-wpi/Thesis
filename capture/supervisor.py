@@ -1,7 +1,7 @@
 """Supervisor (code, no LLM).
 
 Two jobs:
-1. Run the seven gap rules over a case and keep each gap's state
+1. Run the eight gap rules over a case and keep each gap's state
    (open -> asked -> answered). Answered gaps are never re-opened or re-asked.
 2. Build each specialist's context by filtering records by type and order,
    never by judging what an individual record says, and render it as
@@ -15,6 +15,10 @@ inputs and timeline order. The agreed readings (PLAN.md §5, Q4/Q5) are:
   ISO event_time that came from different inputs (free-text times are not
   compared). Records of the background types in `gaps.timeline_gap_skip_types`
   are left out (Q17).
+- missing_frame (Q45, the eighth rule, added at T8): a decision with no earlier
+  hypothesis still standing when it was made. A hypothesis stops standing once a
+  record earlier than the decision rules it out, contradicts it or revises it, or
+  once its status is `revised`. Disputed hypotheses (restatements) don't count.
 """
 
 from __future__ import annotations
@@ -38,6 +42,7 @@ TURNING_POINT_TYPES = (ItemType.hypothesis, ItemType.decision, ItemType.cue, Ite
 MISSING_SECTIONS = (ItemType.constraint, ItemType.resolution_criterion, ItemType.reflection)
 _REASON_RELATIONS = {RelationType.led_to, RelationType.supports}
 _TEST_RELATIONS = {RelationType.supports, RelationType.contradicts, RelationType.rules_out}
+_DROP_RELATIONS = {RelationType.rules_out, RelationType.contradicts, RelationType.revises}
 
 
 @dataclass(frozen=True)
@@ -192,6 +197,30 @@ def rule_needs_confirmation(records: list[Record]) -> list[GapFinding]:
     ]
 
 
+def rule_missing_frame(records: list[Record]) -> list[GapFinding]:
+    """Q45: a decision made when no earlier hypothesis was still standing."""
+    position = {r.record_id: i for i, r in enumerate(records)}
+    dropped_at: dict[str, int] = {}  # hypothesis ID -> position of the first record that dropped it
+    for r in records:
+        for rel in r.relations:
+            if rel.type in _DROP_RELATIONS:
+                dropped_at[rel.target_id] = min(dropped_at.get(rel.target_id, len(records)), position[r.record_id])
+    findings = []
+    for d in records:
+        if d.item_type != ItemType.decision:
+            continue
+        at = position[d.record_id]
+        standing = [h for h in records[:at]
+                    if h.item_type == ItemType.hypothesis and h.status not in (Status.revised, Status.disputed)
+                    and dropped_at.get(h.record_id, len(records)) >= at]
+        if not standing:
+            findings.append(GapFinding(
+                GapRule.missing_frame, (d.record_id,), d.record_id,
+                f"No hypothesis was still standing when {_label(d)} was made; what the expert then thought "
+                "was going on is not recorded."))
+    return findings
+
+
 def find_gaps(records: list[Record], config: GapsConfig | None = None) -> list[GapFinding]:
     """All gap findings for a case's records (in timeline order), rule by rule.
 
@@ -209,6 +238,7 @@ def find_gaps(records: list[Record], config: GapsConfig | None = None) -> list[G
         *rule_unstated_confidence(records),
         *rule_missing_section([r for r in records if r.record_id not in disputed]),
         *rule_needs_confirmation(records),
+        *rule_missing_frame(records),
     ]
     return [f for f in findings if not disputed.intersection(f.record_ids)]
 

@@ -24,7 +24,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict
 
 from capture.config import PairCheckConfig
-from capture.schema import NA, NONE, Record, RelationType, Status
+from capture.schema import NA, NONE, UNKNOWN, Record, RelationType, Status
 from capture.store import CaptureStore
 from core.embeddings import cosine
 from core.llm import LLMClient
@@ -50,13 +50,17 @@ class PairCheck:
 
 
 def render_for_pair(record: Record | dict) -> str:
-    """One line per record: ID, type, content and the raw value if there is one."""
+    """One line per record: ID, type, content, and the raw value and event time if there are any.
+
+    Q46: the time is shown so that a record restating a time the earlier record already holds
+    (in its event_time) is not taken as adding a detail."""
     r = record if isinstance(record, dict) else {
         "id": record.record_id, "type": record.item_type.value, "content": record.content,
-        "raw_value": record.raw_value}
-    raw = r.get("raw_value")
+        "raw_value": record.raw_value, "event_time": record.event_time}
+    raw, time = r.get("raw_value"), r.get("event_time")
     raw = f" (raw: {raw})" if raw and raw not in (NONE, NA) else ""
-    return f"{r['id']} [{r['type']}] {r['content']}{raw}"
+    time = f" (time: {time})" if time and time not in (UNKNOWN, NONE, NA) else ""
+    return f"{r['id']} [{r['type']}] {r['content']}{raw}{time}"
 
 
 def _num(global_id: str) -> int:

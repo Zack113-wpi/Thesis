@@ -22,6 +22,7 @@ merge:
     needs_confirmation: after_target
     timeline_gap: after_target
     missing_section: by_section
+    missing_frame: before_target   # Q45: the frame the expert held when deciding
   opening_item_types: [situation, system_context, problem_formulation]
   early_section_types: [constraint, resolution_criterion]
 

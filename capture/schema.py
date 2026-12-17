@@ -99,6 +99,7 @@ class GapRule(StrEnum):
     unstated_confidence = "unstated_confidence"
     missing_section = "missing_section"
     needs_confirmation = "needs_confirmation"
+    missing_frame = "missing_frame"  # Q45 (b), added at T8 with the author's approval
 
 
 class GapState(StrEnum):

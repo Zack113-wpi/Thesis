@@ -1,7 +1,9 @@
 """Lesson compiler, step 1 (code): assign every case record to its place in the lesson.
 
 The default rules approved 2026-12-16 (`reports/t6_proposal_2026-12-16.md`). Stages are the case's
-turning points in timeline order. Stage k's stretch is the records after turning point k-1 up to
+turning points in timeline order. Two kinds of turning point make no stage (fixed at T8): a restatement,
+which is excluded like any other (Q20), and one revised by another turning point that makes a stage
+(the expert told it again; the later telling stands in for it). Stage k's stretch is the records after turning point k-1 up to
 turning point k; records after the last turning point belong to the last stage. "Early" means before
 the case's first hypothesis, action, evidence or cue record.
 
@@ -104,11 +106,20 @@ def is_restatement(r: RecordView) -> bool:
     return r.status == Status.disputed and r.status_reason.startswith(RESTATEMENT_PREFIXES)
 
 
+def stage_turning_points(timeline: list[RecordView]) -> list[RecordView]:
+    """The turning points that make stages, in timeline order: not restatements, and not revised by
+    another turning point that makes a stage."""
+    kept = [r for r in timeline if r.item_type == ItemType.turning_point and not is_restatement(r)]
+    revised = {rel.target_id for r in kept for rel in r.relations if rel.type == RelationType.revises}
+    return [r for r in kept if r.record_id not in revised]
+
+
 def assign(case_id: str, timeline: list[RecordView]) -> Assignment:
     records = {r.record_id: r for r in timeline}
-    tps = [r for r in timeline if r.item_type == ItemType.turning_point]
+    tps = stage_turning_points(timeline)
     if not tps:
-        raise NoTurningPoints(f"case {case_id!r} has no turning points; a lesson needs at least one stage")
+        raise NoTurningPoints(f"case {case_id!r} has no turning points that can make a stage; a lesson needs at "
+                              "least one")
     reasoning = [r.sequence for r in timeline if r.item_type in REASONING]
     first = min(reasoning) if reasoning else float("inf")
 

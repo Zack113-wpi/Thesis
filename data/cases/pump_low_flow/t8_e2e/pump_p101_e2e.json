@@ -1,0 +1,322 @@
+{
+  "lesson_id": "pump_p101_e2e",
+  "case_id": "pump-p101",
+  "version": 1,
+  "reviewed": false,
+  "key_terms": [
+    "low flow",
+    "back on its curve",
+    "recirculation",
+    "recirculate",
+    "recirculating",
+    "recirculated",
+    "minimum flow",
+    "minimum-flow setpoint",
+    "smaller impeller",
+    "variable-speed drive",
+    "VSD"
+  ],
+  "brief": {
+    "released": [
+      {
+        "item_id": "b1",
+        "text": "The case account is from a senior mechanical technician at Riverside water treatment plant.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R1"
+      },
+      {
+        "item_id": "b2",
+        "text": "P-101 is one of two raw-water pumps that feed the plant from the intake well.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R2"
+      },
+      {
+        "item_id": "b3",
+        "text": "P-101 is a 75 kW end-suction centrifugal pump.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R3"
+      },
+      {
+        "item_id": "b4",
+        "text": "P-101 has a flexible coupling.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R4"
+      },
+      {
+        "item_id": "b5",
+        "text": "P-101 is rated at 380 m³/h.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R5"
+      },
+      {
+        "item_id": "b6",
+        "text": "The coupling was replaced on 15 February.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R6"
+      },
+      {
+        "item_id": "b7",
+        "text": "The vibration alarm limit is 2.0 mm/s.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R7"
+      },
+      {
+        "item_id": "b8",
+        "text": "Drive-end bearing vibration velocity rose: 0.8 mm/s → 2.4 mm/s over about 3 h.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R8"
+      },
+      {
+        "item_id": "b9",
+        "text": "The condition-monitoring system raised a vibration alarm on P-101 at about 02:00.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R9"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "s1",
+      "turning_point_record_id": "R32",
+      "released_at_start": [
+        {
+          "item_id": "s1-1",
+          "text": "One filter bed was out for media replacement.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "status": "active",
+          "source_record_id": "R24"
+        },
+        {
+          "item_id": "s1-2",
+          "text": "Plant demand was low.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "status": "active",
+          "source_record_id": "R25"
+        },
+        {
+          "item_id": "s1-3",
+          "text": "P-101 had been throttled back for days.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "status": "active",
+          "source_record_id": "R26"
+        }
+      ],
+      "requestable_checks": [
+        {
+          "check_id": "s1-laser-alignment-check",
+          "name": "Laser alignment check",
+          "aliases": [
+            "Coupling alignment",
+            "Shaft alignment readings",
+            "What were the offset and angularity?"
+          ],
+          "result_text": "Laser alignment: The offset was 0.02 mm, and the angularity was within tolerance.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R14",
+          "is_trigger": false,
+          "more_source_record_ids": [
+            "R15"
+          ]
+        },
+        {
+          "check_id": "s1-pump-flow-reading",
+          "name": "Pump flow reading",
+          "aliases": [
+            "Flow meter reading",
+            "Pump output",
+            "How much water was P-101 delivering?"
+          ],
+          "result_text": "P-101 flow meter: The flow rate was about 110 m³/h.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "source_record_id": "R28",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-throttle-test",
+          "name": "Throttle test",
+          "aliases": [
+            "Vibration at different flows",
+            "Variable-flow vibration test",
+            "What vibration readings did the throttle test give?"
+          ],
+          "result_text": "Vibration during the throttle test: The reading fell to 0.9 mm/s above about 60% of design flow.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R18",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-vibration-alarm-timing",
+          "name": "Vibration alarm timing",
+          "aliases": [
+            "Alarm time",
+            "Alarm timestamp",
+            "When did the alarm come in?"
+          ],
+          "result_text": "Vibration alarm timing: The alarm came in at about two in the morning.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "source_record_id": "R54",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-vibration-after-valve-opening",
+          "name": "Vibration after valve opening",
+          "aliases": [
+            "Discharge valve and vibration",
+            "Vibration during the valve adjustment",
+            "What did the vibration readout show when the valve was opened further?"
+          ],
+          "result_text": "Vibration after the discharge valve was opened a bit more: The readout dropped from about 2.4 mm/s to 1.6 mm/s within a minute while the alignment kit was being packed up.",
+          "source": "expert_testimony",
+          "confidence": "unstated",
+          "source_record_id": "R47",
+          "is_trigger": true
+        }
+      ],
+      "held_back_record_ids": [
+        "R43",
+        "R10",
+        "R11",
+        "R12",
+        "R63",
+        "R64",
+        "R13",
+        "R16",
+        "R27",
+        "R29",
+        "R17",
+        "R30",
+        "R31",
+        "R32",
+        "R33",
+        "R34",
+        "R46",
+        "R48",
+        "R35",
+        "R36",
+        "R37",
+        "R38",
+        "R39",
+        "R40",
+        "R19",
+        "R20",
+        "R21",
+        "R42",
+        "R44",
+        "R45"
+      ],
+      "rubric": {
+        "frame_before": "I was treating the vibration as a mechanical fault and checking alignment and bearings, initially about 70% sure it was shaft misalignment.",
+        "trigger_record_id": "R31",
+        "frame_after": "I saw it as the pump running too far back on its curve, with recirculation inside the impeller.",
+        "behavior_change": "Instead of doing more mechanical checks, I set up the throttle test to see whether the vibration followed the flow.",
+        "acceptable_alternative_frames": [
+          "Flow-dependent hydraulic vibration, with the exact mechanism still unknown",
+          "Unsteady hydraulic forces from operating far below the pump’s design capacity",
+          "A mechanical issue may contribute, but it doesn’t explain the vibration on its own"
+        ],
+        "survival_question": "After seeing the Vibration after valve opening check, does your explanation still hold? Why or why not?"
+      },
+      "hint_ladder": {
+        "1": "Which single check would best confirm or rule out your explanation?",
+        "2": "What would you expect that check to show if you’re right, and what would it mean if it showed nothing wrong?",
+        "3": "Look at the Vibration after valve opening check."
+      }
+    }
+  ],
+  "closing": {
+    "outcome_ids": [
+      "R22",
+      "R23"
+    ],
+    "open_question_ids": [],
+    "reflection_ids": [
+      "R65",
+      "R60",
+      "R61",
+      "R62"
+    ]
+  },
+  "excluded": [
+    {
+      "record_id": "R50",
+      "reason": "restates R47 (pair checker: Both describe the valve being opened further while packing up the alignment kit around 11:00; the new record adds no detail.)"
+    },
+    {
+      "record_id": "R51",
+      "reason": "restates R46 (pair checker: Both records describe the operator opening the discharge valve a bit more to top up the clear-well around 11:00.)"
+    },
+    {
+      "record_id": "R52",
+      "reason": "restates R47 (pair checker: Both describe the vibration readout dropping within a minute after the discharge valve was opened further around 11:00; the earlier record additionally gives the readings, about 2.4 to 1.6 mm/s.)"
+    },
+    {
+      "record_id": "R53",
+      "reason": "restates R8 (pair checker: Both report the drive-end bearing velocity rising from 0.8 to 2.4 mm/s over about three hours; the new record adds no detail.)"
+    },
+    {
+      "record_id": "R49",
+      "reason": "restates R17 (pair checker: Both describe running the throttle test at three flow rates; the earlier record additionally says vibration was recorded at each rate and gives the time as around midday.)"
+    },
+    {
+      "record_id": "R66",
+      "reason": "near-duplicate of R50"
+    },
+    {
+      "record_id": "R67",
+      "reason": "restates R47 (pair checker: Both records describe the vibration readout dropping from about 2.4 to 1.6 mm/s within a minute after the discharge valve was opened further, around 11:00.)"
+    },
+    {
+      "record_id": "R68",
+      "reason": "restates R48 (pair checker: Both state that a misaligned coupling is unaffected by how far the valve is open; the new record omits the earlier drop observation and time.)"
+    },
+    {
+      "record_id": "R41",
+      "reason": "restates R35 (pair checker: Both say the throttle test was intended to determine whether the vibration followed the flow; the new record adds no detail.)"
+    },
+    {
+      "record_id": "R55",
+      "reason": "restates R36 (pair checker: Both identify a smaller impeller as a proper fix for the pump’s low-flow condition, with no added detail.)"
+    },
+    {
+      "record_id": "R56",
+      "reason": "restates R37 (pair checker: Both records identify a variable-speed drive as a proper fix for matching the pump to the low flow.)"
+    },
+    {
+      "record_id": "R57",
+      "reason": "restates R38 (pair checker: Both records say that choosing either the smaller impeller or the variable-speed drive would have required shutting the pump down.)"
+    },
+    {
+      "record_id": "R58",
+      "reason": "restates R39 (pair checker: Both records say that each option—the smaller impeller and the variable-speed drive—would have required a capital request.)"
+    },
+    {
+      "record_id": "R59",
+      "reason": "restates R40 (pair checker: Both records say the same control-room actions could be done that afternoon; the new record adds no detail.)"
+    }
+  ]
+}

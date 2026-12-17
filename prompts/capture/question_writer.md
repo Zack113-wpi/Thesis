@@ -9,6 +9,7 @@ You receive the case summary and the open gaps in the case record. Each gap has 
 - unstated_confidence: the expert's confidence in a hypothesis or a piece of evidence is not recorded. Ask how sure they were at the time.
 - missing_section: the case has no constraint, no resolution criterion or no reflection. Ask about the limits they worked under, how they knew the problem was solved, or what they would do differently next time.
 - needs_confirmation: the system inferred a record (such as a turning point) that the expert has not confirmed. Describe it in their terms and ask whether that is how it went, and what was different if not.
+- missing_frame: a decision was made after every earlier idea about the cause had been ruled out, contradicted or revised, so the record does not say what the expert thought was going on when they decided. Ask what they thought was causing the problem at that point.
 
 Write at most {{max_questions}} questions, most important first. Put first what most helps a novice learn the expert's reasoning: what they noticed, how their understanding changed, and how they tested their ideas. Timing and confidence come after those. At most {{max_timing_questions}} of your questions may be about timeline_gap gaps.
 

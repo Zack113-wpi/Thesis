@@ -22,9 +22,10 @@ dev = ["pytest>=8"]
 [project.scripts]
 capture = "capture.cli:app"
 tutor = "tutor.cli:app"
+e2e = "e2e.cli:app"
 
 [tool.setuptools]
-packages = ["core", "capture", "tutor"]
+packages = ["core", "capture", "tutor", "e2e"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

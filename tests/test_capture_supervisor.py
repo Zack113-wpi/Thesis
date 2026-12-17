@@ -7,6 +7,7 @@ from capture.supervisor import (
     Supervisor,
     find_gaps,
     rule_missing_cue,
+    rule_missing_frame,
     rule_missing_section,
     rule_needs_confirmation,
     rule_no_alternatives,
@@ -15,7 +16,7 @@ from capture.supervisor import (
     rule_unstated_confidence,
 )
 from core.embeddings import HashingEmbedder
-from tests.capture_helpers import PUMP_CASE, ask, cand, ingest, rel
+from tests.capture_helpers import PUMP_CASE, ask, cand, ingest, order, rel
 
 
 @pytest.fixture
@@ -185,6 +186,74 @@ def test_needs_confirmation_follows_the_current_status(store, merge):
     with store.transaction():
         store.add_status_event(tp, Status.active, "confirmed by expert", result.input_id)
     assert rule_needs_confirmation(records(store)) == []
+
+
+# ---------------------------------------------------------------------------
+# Rule 8 (Q45, T8): missing_frame
+# ---------------------------------------------------------------------------
+
+
+def test_missing_frame_fires_when_every_earlier_hypothesis_was_dropped(store, merge):
+    ingest(store, merge, "pump", [
+        cand("c1", "hypothesis", "Shaft misalignment at the coupling"),
+        cand("c2", "hypothesis", "Drive-end bearing failing"),
+        cand("c3", "hypothesis", "Soft foot on the motor base"),
+        cand("c4", "evidence", "Alignment within spec", relations=[rel("rules_out", "c1")]),
+        cand("c5", "observation", "Bearing temperature normal", relations=[rel("contradicts", "c2")]),
+        cand("c6", "decision", "Raise the minimum-flow setpoint"),
+    ])
+    assert hits(rule_missing_frame(records(store))) == []  # R3 still stands
+    # A later input revises R3. The revising record sits after the decision, so only R3's status counts.
+    ingest(store, merge, "pump", [cand("c1", "hypothesis", "Not soft foot after all",
+                                       relations=[rel("revises", "R3")])])
+    assert store.get_record("R3").status == Status.revised
+    (finding,) = rule_missing_frame(records(store))
+    assert (finding.rule, finding.record_ids, finding.target_record_id) == (GapRule.missing_frame, ("R6",), "R6")
+    assert finding.fingerprint == "missing_frame:R6"
+    assert "No hypothesis was still standing when decision R6" in finding.description
+
+
+def test_missing_frame_is_satisfied_by_one_standing_hypothesis(store, merge):
+    ingest(store, merge, "pump", PUMP_CASE)  # R5 (recirculation) still stands at R6
+    assert rule_missing_frame(records(store)) == []
+
+
+def test_missing_frame_fires_with_no_hypothesis_at_all(store, merge):
+    ingest(store, merge, "pump", [cand("c1", "observation", "Vibration alarm"),
+                                  cand("c2", "decision", "Raise the minimum-flow setpoint")])
+    assert hits(rule_missing_frame(records(store))) == [("R2",)]
+
+
+def test_missing_frame_counts_only_drops_before_the_decision(store, merge):
+    ingest(store, merge, "pump", [cand("c1", "hypothesis", "Shaft misalignment"),
+                                  cand("c2", "decision", "Ask for a laser alignment check"),
+                                  cand("c3", "evidence", "Alignment within spec", relations=[rel("rules_out", "c1")]),
+                                  cand("c4", "decision", "Raise the minimum-flow setpoint")])
+    assert hits(rule_missing_frame(records(store))) == [("R4",)]  # R1 still stood at R2
+
+
+def test_missing_frame_ignores_later_and_disputed_hypotheses(store, merge):
+    result = ingest(store, merge, "pump", [cand("c1", "hypothesis", "Shaft misalignment"),
+                                           cand("c2", "decision", "Raise the minimum-flow setpoint"),
+                                           cand("c3", "hypothesis", "Low-flow recirculation")])
+    assert rule_missing_frame(records(store)) == []
+    with store.transaction():
+        store.add_status_event("R1", Status.disputed, "restates an earlier record", result.input_id)
+    assert hits(rule_missing_frame(records(store))) == [("R2",)]
+
+
+def test_a_hypothesis_placed_before_the_decision_answers_missing_frame(store, merge, supervisor):
+    ingest(store, merge, "pump", [cand("c1", "hypothesis", "Shaft misalignment"),
+                                  cand("c2", "evidence", "Alignment within spec", relations=[rel("rules_out", "c1")]),
+                                  cand("c3", "decision", "Raise the minimum-flow setpoint")])
+    supervisor.update_gaps("pump")
+    gap = store.find_gap("pump", "missing_frame:R3")
+    assert gap is not None and gap.state == GapState.open
+    qid = store.add_question("pump", gap.gap_id, round=1, rank=1, text="What did you think was causing it then?")
+    ingest(store, merge, "pump", [cand("c1", "hypothesis", "The pump was running too far back on its curve")],
+           kind="answer", question_id=qid)
+    assert order(store, "pump")[-2:] == ["R4", "R3"]  # before_target placement
+    assert rule_missing_frame(records(store)) == []
 
 
 def test_every_rule_runs_on_the_example_case(store, merge):

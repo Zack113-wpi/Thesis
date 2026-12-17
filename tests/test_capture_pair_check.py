@@ -175,6 +175,11 @@ def test_render_for_pair():
         "R1 [observation] Alarm (raw: 2.4 mm/s)"
     assert render_for_pair({"id": "R2", "type": "decision", "content": "Raise it", "raw_value": "n/a"}) == \
         "R2 [decision] Raise it"
+    # Q46: the event time is shown when it is known, so a restated time is not taken as a new detail.
+    assert render_for_pair({"id": "R3", "type": "action", "content": "Alignment check", "raw_value": "n/a",
+                            "event_time": "2026-03-01T09:00"}) == "R3 [action] Alignment check (time: 2026-03-01T09:00)"
+    assert render_for_pair({"id": "R4", "type": "action", "content": "Throttle test", "raw_value": "n/a",
+                            "event_time": "unknown"}) == "R4 [action] Throttle test"
 
 
 # ---------------------------------------------------------------------------

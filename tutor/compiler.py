@@ -62,7 +62,9 @@ STAGE_AGENT = "tutor.lesson_compiler_stage"
 
 NO_VALUE = (NONE, NA, UNKNOWN, "")
 NO_NEUTRAL_CONTENT = "no neutral content (interpretation only), per the compiler's texts draft"
-ADDS_DETAIL = re.compile(r"\badds?\b", re.IGNORECASE)
+# A pair-checker note that says the record adds something; not "adds no detail", "adds nothing" or "does not
+# add" (T8: the Q46 prompt words most "same" notes that way).
+ADDS_DETAIL = re.compile(r"(?<!not )(?<!n't )\badds?\b(?!\s+(?:no|nothing)\b)", re.IGNORECASE)
 
 
 # ---------------------------------------------------------------------------

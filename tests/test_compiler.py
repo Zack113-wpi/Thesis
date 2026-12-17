@@ -33,6 +33,7 @@ from tests.tutor_fixture import build_capture_db
 from tutor.assignment import Assignment, NoTurningPoints, assign
 from tutor.cli import app
 from tutor.compiler import (
+    ADDS_DETAIL,
     STAGE_AGENT,
     TERMS_AGENT,
     TEXTS_AGENT,
@@ -194,6 +195,25 @@ T = ItemType
 def test_a_case_without_turning_points_cannot_compile():
     with pytest.raises(NoTurningPoints):
         assign("c", _timeline([("R1", T.situation, 1), ("R2", T.outcome, 2)]))
+
+
+def test_a_restated_or_retold_turning_point_makes_no_stage_of_its_own():
+    # T8 (C6 harness run 4): R4 was told, then told again as R6, which revises it; a restatement (R7) is excluded.
+    tl = _timeline(
+        [("R1", T.hypothesis, 1), ("R2", T.cue, 2), ("R3", T.hypothesis, 3), ("R4", T.turning_point, 4, "R2",
+         Status.revised, "revised by R6"), ("R5", T.decision, 5), ("R6", T.turning_point, 6, "R2"),
+         ("R7", T.turning_point, 7, "R2", Status.disputed, "restates R6 (pair checker: same)")],
+        [("R6", RelationType.revises, "R4")])
+    a = assign("c", tl)
+    assert [tp.record_id for tp in a.turning_points] == ["R6"]
+    assert a.placements["R4"].kind == "held" and a.placements["R7"].kind == "excluded"
+    # With the reviser itself a restatement, the revised turning point keeps its stage.
+    tl = _timeline([("R1", T.cue, 1), ("R2", T.turning_point, 2, "R1", Status.revised, "revised by R3"),
+                    ("R3", T.turning_point, 3, "R1", Status.disputed, "restates R1 (pair checker: same)")],
+                   [("R3", RelationType.revises, "R2")])
+    assert [tp.record_id for tp in assign("c", tl).turning_points] == ["R2"]
+    with pytest.raises(NoTurningPoints, match="no turning points that can make a stage"):
+        assign("c", _timeline([("R1", T.cue, 1), ("R2", T.turning_point, 2, "R1", Status.disputed, "restates R9")]))
 
 
 def test_an_observation_linked_to_a_later_stage_waits_for_that_stage():
@@ -391,7 +411,7 @@ def test_c6_compiles_with_a_proposed_trigger_and_flags_for_the_reviewer(c6_db):
     assert "the frame after names no new explanation (Q27 c)" in flags
     late = [f for f in result.flags if "comes after turning point R40" in f]
     assert [f.split(" (")[1].split(")")[0] for f in late] == ["R24", "R18"]
-    adds = [r for r in a.ids("excluded") if re.search(r"\badds?\b", a.placements[r].reason)]
+    adds = [r for r in a.ids("excluded") if ADDS_DETAIL.search(a.placements[r].reason)]
     assert len(adds) == 9 and all(f"{r} excluded, but the pair checker's note says it adds something" in flags
                                   for r in adds)
     assert len(L.excluded) == 16 and all(e.reason == a.records[e.record_id].status_reason for e in L.excluded)
@@ -557,3 +577,11 @@ def test_cli_lesson_diff_writes_markdown(c6_db, tmp_path):
                                  "--out", str(out)])
     assert r.exit_code == 0, r.output
     assert "59 of 59 records are placed alike" in out.read_text(encoding="utf-8")
+
+
+def test_a_note_that_says_the_record_adds_nothing_is_not_flagged_as_adding_a_detail():
+    adds = ["the new record adds that it was at 09:00.", "The new record adds the date, 1 March.",
+            "the new record adds when it ran."]
+    nothing = ["the new record adds no detail.", "The new record adds nothing.", "it does not add a time.",
+               "the new record doesn't add anything.", "the earlier record additionally gives the readings."]
+    assert all(ADDS_DETAIL.search(n) for n in adds) and not any(ADDS_DETAIL.search(n) for n in nothing)
