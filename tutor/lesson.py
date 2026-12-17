@@ -14,7 +14,7 @@ the tutor's only way into capture data.
 | `unknown_record` | a referenced record ID is not a record of the lesson's case |
 | `duplicate_id` | a stage, check or released-item ID is used twice |
 | `wrong_type` | a stage's turning point is not a `turning_point`, a rubric trigger not a `cue`, or a closing ID not an `outcome`, `open_question` or `reflection` |
-| `trigger_mismatch` | the rubric's trigger is not the turning point's own trigger, or the trigger check's record is neither the trigger cue nor linked to it |
+| `trigger_mismatch` | the rubric's trigger is not the turning point's own trigger, or the trigger check's record is neither the trigger cue nor linked to it while another check's record is (Q48) |
 | `turning_point_not_held_back` | a stage's turning point is not in its `held_back_record_ids` |
 | `released_too_early` | a record held back in stage k is the source of a brief item, or of an item or check of stage k or earlier |
 | `tags_mismatch` | a released item's source, confidence or status, or a check's source or confidence, differs from its record's current value |
@@ -30,6 +30,11 @@ are cheap consistency checks on the same data.
 Q30 (2026-12-16): when a turning point's own trigger is `unknown`, the rubric's trigger may be a
 `cue`, `observation` or `evidence` record before the turning point, and the trigger check need not be
 linked to it. `wrong_type` and `trigger_mismatch` relax only for such stages.
+
+Q48 (2026-12-17): when the turning point's trigger is known but no check of the stage is the trigger
+cue or linked to it, the trigger check may be any of the stage's own checks (the compiler's LLM picks
+it, the compile report flags it, and the reviewer decides). If some check is linked, the trigger check
+must be one of those, as before.
 """
 
 from __future__ import annotations
@@ -370,6 +375,12 @@ def _linked(a: RecordView, b_id: str) -> bool:
         rel.source_record_id == b_id for rel in a.referenced_by)
 
 
+def _check_linked(check: RequestableCheck, trigger_id: str, records: dict[str, RecordView]) -> bool:
+    """The check's record is the trigger cue or linked to it (an unknown record never is)."""
+    source = records.get(check.source_record_id)
+    return source is not None and (source.record_id == trigger_id or _linked(source, trigger_id))
+
+
 def _triggers(lesson: Lesson, records: dict[str, RecordView]) -> list[Problem]:
     out = []
     previous = None
@@ -389,12 +400,15 @@ def _triggers(lesson: Lesson, records: dict[str, RecordView]) -> list[Problem]:
                                    message=f"{trigger_id} does not come after the previous turning point and "
                                            f"before {tp.record_id}"))
             continue  # the trigger check need not be linked to a proposed trigger
+        if trigger_id not in records:
+            continue
+        if not any(_check_linked(c, trigger_id, records) for c in stage.requestable_checks):
+            continue  # Q48: no check is linked to the cue; the trigger check may be any of the stage's own
         for check in stage.requestable_checks:
-            source = records.get(check.source_record_id)
-            if check.is_trigger and source is not None and trigger_id in records \
-                    and source.record_id != trigger_id and not _linked(source, trigger_id):
+            if check.is_trigger and check.source_record_id in records \
+                    and not _check_linked(check, trigger_id, records):
                 out.append(Problem(code="trigger_mismatch", where=f"{at} · check {check.check_id}",
-                                   message=f"the trigger check's record {source.record_id} is neither the "
+                                   message=f"the trigger check's record {check.source_record_id} is neither the "
                                            f"trigger cue {trigger_id} nor linked to it"))
     return out
 

@@ -95,7 +95,7 @@ def _costs(run: Run, models: ModelsConfig) -> list[tuple[str, int, float]]:
     return rows
 
 
-def _lesson_part(run: Run, lesson: Lesson) -> list[str]:
+def _lesson_part(run: Run, lesson: Lesson, problems: list[str]) -> list[str]:
     s = run.state
     review = s.review
     status = ("reviewed and approved by you" + (f" (version {review.lesson_version})" if review else "")
@@ -112,9 +112,13 @@ def _lesson_part(run: Run, lesson: Lesson) -> list[str]:
                    f"{_escape(trig.name) if trig else '–'} | {len(st.requestable_checks)} | "
                    f"{_escape(st.rubric.frame_before, 120)} | {_escape(st.rubric.frame_after, 120)} |")
     compile_text = _read(run.folder / COMPILE_REPORT)
-    picked = sections(compile_text, ("For the reviewer", "Structural checks"))
+    picked = sections(compile_text, ("For the reviewer",))
     if picked:
         out += ["", demote(picked, 1).rstrip()]
+    out += ["", "### Structural checks", "",
+            "Run on the lesson as it is now (it may have been edited and rules may have changed since the compile): "
+            + ("all pass." if not problems else f"{len(problems)} problem(s).")]
+    out += [f"- {_escape(p)}" for p in problems]
     return out
 
 
@@ -223,14 +227,16 @@ def combined_report(run: Run, models: ModelsConfig | None = None) -> str:
         summary.append(f"- **Capture:** {c.recovered_by_round[-1]}/{c.hidden_items} hidden items recovered after "
                        f"{c.rounds} round(s) (by round: {' → '.join(map(str, c.recovered_by_round))}), "
                        f"{c.questions} questions asked. Recovered: {', '.join(c.recovered_items) or 'none'}.")
+    problems: list[str] = []
     if s.compile:
         c = s.compile
+        problems = structural_problems(run, lesson) if lesson is not None and not c.error else []
         summary.append(f"- **Lesson:** compile failed: {c.error}" if c.error else
-                       f"- **Lesson:** {c.stages} stage(s), {c.checks} checks, {c.problems} structural problem(s), "
-                       f"{c.flags} flag(s) for the reviewer; "
+                       f"- **Lesson:** {c.stages} stage(s), {c.checks} checks, {c.flags} flag(s) for the reviewer; "
+                       f"structural checks: {len(problems) or 'all'} {'problem(s)' if problems else 'pass'} now "
+                       f"({c.problems} at the compile); "
                        + ("reviewed by you." if lesson and lesson.reviewed else "not reviewed."))
-    problems = structural_problems(run, lesson) if lesson is not None and not (s.sims and s.sims.sessions) else []
-    if problems:
+    if problems and not (s.sims and s.sims.sessions):
         summary.append(f"- **Stopped before the sessions:** the lesson fails {len(problems)} structural check(s); "
                        "fix the file, approve it, then resume: " + "; ".join(f"`{_escape(p)}`" for p in problems))
     if s.sims and s.sims.sessions:
@@ -252,7 +258,7 @@ def combined_report(run: Run, models: ModelsConfig | None = None) -> str:
     else:
         out += ["Not run yet.", ""]
     if lesson is not None:
-        out += _lesson_part(run, lesson) + [""]
+        out += _lesson_part(run, lesson, problems) + [""]
         out += _sessions_part(run, lesson, models, problems) + [""]
         out += _follow_up_part(run, lesson) + [""]
     out += ["## 5. Cost per phase", "", "| Phase | Calls | Cost |", "| --- | ---: | ---: |"]

@@ -242,7 +242,8 @@ def test_the_whole_script_stops_for_review_then_resumes_to_the_report(e2e, tmp_p
                     "### For the reviewer", "### Structural checks", "## 3. Simulated sessions", "### Totals",
                     "### Per persona", "## 4. Follow-up questions for the expert", "## 5. Cost per phase"):
         assert f"\n{heading}\n" in text, heading
-    assert "- **Lesson:** 1 stage(s), 4 checks, 0 structural problem(s)" in text and "reviewed by you." in text
+    assert "- **Lesson:** 1 stage(s), 4 checks, " in text and "structural checks: all pass now (0 at the compile)" in text
+    assert "reviewed by you." in text and "Run on the lesson as it is now" in text
     assert "| s1 | R40 | R16 |" in text  # the stage table: turning point and trigger
     assert "| Compile | 3 |" in text and "| Sessions: the simulated novice |" in text
 

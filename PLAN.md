@@ -25,6 +25,7 @@ Progress:
 - **T8 started 2026-12-17.** Proposal: `reports/t8_proposal_2026-12-17.md` (the end-to-end script, and two capture changes to measure first). Q44–Q47 raised.
 - Q44 (a), Q45 (b), Q46 (b) and Q47 (a), and the smaller choices in the proposal's §5, decided 2026-12-17.
 - **T8 built 2026-12-17, stopped at the review:** 590 offline tests, 18 of them new. Report: `reports/t8_2026-12-17.md`; end-to-end report so far: `reports/t8_2026-12-17_e2e.md`; compile report: `reports/t8_compile_pump_p101_e2e.md`. Q45 (b) and Q46 (b) measured with two harness runs and kept. The end-to-end run captured C6's second turning point (H6), but its lesson fails a structural check that no edit to the lesson can fix: Q48 raised. The sessions wait for Q48 and your review. Live cost ≈ $1.09.
+- Q48 decided 2026-12-17: (a), and applied: 591 offline tests, 1 of them new. The end-to-end lesson passes its structural checks; the sessions wait for your review.
 Deadline: 2027-05-01.
 
 ---
@@ -983,13 +984,15 @@ Recommendation: (b), measured; back to (a) if the extra re-asks cost recovered i
 
 Recommendation: (a).
 
-**Q48 (raised at T8). A turning point whose trigger cue no check is linked to.** In both live end-to-end runs, the extractor wrote the second turning point from the `reframe` answer, with a trigger cue from the same answer ("The valve was the point where…"). The observation a novice can ask for (the vibration dropping when the valve was opened) came from a later answer and is linked to the decision, not to that cue. `trigger_mismatch` (a T1 consistency check; the spec asks only for exactly one trigger check per stage) then fails. No edit to the lesson file can fix it, and the tutor needs a trigger check, so the lesson can't be approved. See `reports/t8_2026-12-17.md` §4 and §7.
+**Q48 (raised at T8). A turning point whose trigger cue no check is linked to.** Decided 2026-12-17: (a). In both live end-to-end runs, the extractor wrote the second turning point from the `reframe` answer, with a trigger cue from the same answer ("The valve was the point where…"). The observation a novice can ask for (the vibration dropping when the valve was opened) came from a later answer and is linked to the decision, not to that cue. `trigger_mismatch` (a T1 consistency check; the spec asks only for exactly one trigger check per stage) then fails. No edit to the lesson file can fix it, and the tutor needs a trigger check, so the lesson can't be approved. See `reports/t8_2026-12-17.md` §4 and §7.
 
 - (a) Accept the LLM's trigger check at review, as Q30 does for an unknown trigger: when none of a stage's checks is linked to its known trigger cue, the trigger check may be any of the stage's own checks; the compile report flags it, and your review is the guard. This changes a lesson check.
 - (b) An author command that adds a relation in capture by hand (for example `capture relate R47 supports R31`), under Merge's checks. This is a new write path, with a new input kind (a schema change).
 - (c) A capture step that, after each answer, proposes links between the new records and the case's turning-point triggers. This is a new agent step, measured with a harness run (about $0.25).
 
 Recommendation: (a) now; (c) after T8 with the other capture follow-ups.
+
+Result: applied 2026-12-17. The end-to-end lesson passes its structural checks and waits for your review (`reports/t8_2026-12-17.md` §8).
 
 ## 10. Smaller choices I made (say if you want any changed)
 
@@ -1333,5 +1336,6 @@ Added at T8 (Q44 a, Q45 b, Q46 b, Q47 a; 2026-12-17):
 - **The eighth gap rule, `missing_frame` (Q45 b):** in `capture/supervisor.py`, a decision with no earlier hypothesis still standing when it was made. A hypothesis stops standing once a record earlier than the decision rules it out, contradicts it or revises it, or once its status is `revised`; disputed hypotheses don't count. Answers go before the decision (`answer_placement: missing_frame: before_target`). The question writer's prompt describes it like the other seven.
 - **The pair checker's "same" (Q46 b):** "same" now means the new record adds nothing; one that adds a detail (a value, time, duration, condition, reason or result) is "different". Naming the case's equipment, or giving the same time or value another way, is not a detail. `render_for_pair` now shows each record's event time, so a time the earlier record already holds is not taken as new.
 - **Compiler fix (found at T8):** a turning point that is a restatement, or that another stage-making turning point revises, no longer makes a stage of its own (`tutor/assignment.py`, `stage_turning_points`). Before, a turning point told twice gave two stages.
+- **Q48 (a):** `trigger_mismatch` accepts any of a stage's own checks as the trigger check when the turning point's trigger cue is known but none of the stage's checks is that cue or linked to it (if one is, the trigger check must be linked, as before). The compiler's flag says the reviewer should confirm it. The end-to-end report runs the structural checks on the lesson as it is when the report is written.
 - **The compiler's "adds something" flag (found at T8):** it now skips notes that say the record adds *no* detail ("adds no", "adds nothing", "does not add"). The Q46 prompt words most "same" notes that way, and the old pattern flagged them.
 - **The end-to-end script (`e2e/`, console script `e2e`):** `e2e run <scenario>`, `e2e resume <run folder>`, `e2e report <run folder>`. A run folder (`data/db/e2e/<scenario>_<time>/`) holds `run.json`, `capture.db`, `tutor.db`, the lesson `<case>_e2e.json`, `capture_report.md`, `compile_report.md` and `capture_export.json`. `run` stops after the compile for your review (Q44 a); `resume` refuses an unreviewed lesson and a lesson failing its structural checks; `--allow-unreviewed` runs straight through and the report says so in its title. Sessions: every persona × 2, coach mode (Q47 a). The combined report (`reports/t8_<date>_e2e.md`) has the capture report, the lesson's stages with the compile flags and checks, T5's session tables, the "not recorded" requests as follow-up questions, and cost per phase. It is written even when the compile fails, and when an `--allow-unreviewed` run stops on a lesson failing its structural checks. `e2e report --out <file>` writes a one-off copy and leaves the run's own report path alone.

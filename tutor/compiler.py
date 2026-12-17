@@ -487,7 +487,8 @@ class LessonCompiler:
                        f"Reason: {d.trigger_reason.strip()}")
         elif not any(plan.is_trigger for _, plan in own):
             out.append(f"Stage {sid}: no check is linked to the trigger cue {tp.trigger}; the LLM chose {trigger_check} "
-                       f"({d.trigger_reason.strip()}). The structural check fails until a linked check is the trigger.")
+                       f"({d.trigger_reason.strip()}). The structural checks accept it (Q48); check that it is what changed "
+                       "the expert's mind.")
         for c, plan in own:
             late = [r for r in plan.record_ids if a.records[r].sequence > tp.sequence]
             if late:

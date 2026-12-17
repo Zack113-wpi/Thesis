@@ -477,3 +477,35 @@ def test_live_fixture_loads_with_real_embeddings_and_the_lesson_passes(tmp_path)
     with CaptureReader(tmp_path / "capture.db") as reader:
         assert check_lesson(load_lesson(LESSON_FILE), reader) == []
         assert reader.get_case_summary("pump-p101-ref") is not None
+
+
+T8_E2E = REPO_ROOT / "data/cases/pump_low_flow/t8_e2e"
+
+
+@pytest.fixture(scope="module")
+def t8_reader(tmp_path_factory):
+    path = tmp_path_factory.mktemp("t8") / "capture.db"
+    store = CaptureStore.open(path)
+    load_export(store, T8_E2E / "capture_export.json", HashingEmbedder())
+    store.conn.close()
+    r = CaptureReader(path)
+    yield r
+    r.close()
+
+
+def test_with_no_check_linked_to_the_trigger_cue_any_check_of_the_stage_may_be_the_trigger(t8_reader):
+    """Q48 (a): the T8 end-to-end lesson. R32's trigger cue R31 is linked to none of the stage's checks;
+    the compiler's LLM chose the valve check (R47), and the structural checks accept it."""
+    lesson = load_lesson(T8_E2E / "pump_p101_e2e.json")
+    [stage] = lesson.stages
+    [tp] = t8_reader.get_turning_points("pump-p101")
+    assert tp.trigger == stage.rubric.trigger_record_id == "R31"
+    assert [c.source_record_id for c in stage.requestable_checks if c.is_trigger] == ["R47"]
+    assert check_lesson(lesson, t8_reader) == []
+    other = copy.deepcopy(lesson)  # any other of the stage's checks is accepted too
+    for c in other.stages[0].requestable_checks:
+        c.is_trigger = c.source_record_id == "R28"
+    assert check_lesson(other, t8_reader) == []
+    broken = copy.deepcopy(lesson)  # the rubric trigger must still be the turning point's own
+    broken.stages[0].rubric.trigger_record_id = "R48"
+    assert {p.code for p in check_lesson(broken, t8_reader)} == {"trigger_mismatch"}
