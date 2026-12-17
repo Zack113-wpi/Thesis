@@ -55,6 +55,7 @@ from tutor.lesson import (
     check_lesson,
     key_terms_in,
 )
+from tutor.review import stage_start_flags
 
 TEXTS_AGENT = "tutor.lesson_compiler_texts"
 TERMS_AGENT = "tutor.lesson_compiler_terms"
@@ -255,6 +256,7 @@ class LessonCompiler:
                   f"(Q20: move the detail into the released text of the record it restates, if it matters)"
                   for r in a.ids("excluded") if ADDS_DETAIL.search(a.placements[r].reason)]
         flags += [f"Assignment: {n}" for n in a.notes]
+        flags += stage_start_flags(lesson, a.records)  # P2 / Q55 (a): the Q49 pattern
         return CompileResult(
             lesson=lesson, assignment=a, texts=texts, proposed_terms=proposed, dropped_terms=dropped,
             stage_drafts=drafts, problems=check_lesson(lesson, self.reader),

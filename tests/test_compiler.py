@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 from capture.retrieval import (
     CaptureReader,
     Confidence,
+    InputKind,
     ItemType,
     RecordView,
     RelationType,
@@ -181,7 +182,7 @@ def _timeline(spec: list[tuple], links: list[tuple[str, RelationType, str]] = ()
         trigger = rest[0] if rest else "n/a"
         status, reason = (rest[1], rest[2]) if len(rest) > 1 else (Status.active, "initial")
         views.append(RecordView(
-            record_id=rid, case_id="c", input_id="I1", item_type=t, content=f"{rid} text", raw_value="none",
+            record_id=rid, case_id="c", input_id="I1", input_kind=InputKind.document, item_type=t, content=f"{rid} text", raw_value="none",
             event_time="unknown", recorded_time="t", sequence=seq, source=Source.documented,
             confidence=Confidence.high, status=status, status_reason=reason, confirmed_by_expert=False,
             context_tags=(), frame_before="n/a", trigger=trigger, frame_after="n/a", behavior_change="n/a",

@@ -53,6 +53,7 @@ from tutor.fading import support_for
 from tutor.gate import LessonData
 from tutor.lesson import Lesson, check_lesson, load_lesson, save_lesson
 from tutor.lesson_diff import diff_lessons
+from tutor.review import find_compile_report, review_sheet
 from tutor.runtime import TutorApp, build_tutor
 from tutor.schema import Mode
 from tutor.sequencer import CourseError, Sequencer, format_pick, load_course, start_pick
@@ -157,6 +158,37 @@ def approve(
         _fail(f"{script.lesson_id} not approved: {len(problems)} problem(s). Fix them, then approve again.")
     save_lesson(script.model_copy(update={"reviewed": True}), path)
     typer.echo(f"{script.lesson_id} v{script.version} approved: reviewed is now true ({path}).")
+
+
+@lesson_app.command("sheet")
+def sheet(
+    lesson: str = typer.Argument(..., help="A lesson file, or a lesson_id in the lessons directory."),
+    capture_db: Path = CAPTURE_DB,
+    out: Path = REPORT_OUT,
+) -> None:
+    """A review sheet for the lesson (P2): structural checks, flags, and each stage as the novice meets
+    it, with a checklist for the review before `lesson approve` (markdown). No LLM calls."""
+    path = _lesson_path(lesson)
+    script = load_lesson(path)
+    db = capture_db or resolve_path(load_tutor_config().capture_db)
+    if not Path(db).exists():
+        _fail(f"No capture database at {db}.")
+    with CaptureReader(db) as reader:
+        text = review_sheet(script, reader, _shown(path), _shown(Path(db)),
+                            find_compile_report(script.lesson_id, REPO_ROOT / "reports"))
+    if out:
+        out.write_text(text, encoding="utf-8")
+        typer.echo(f"Wrote {out}.")
+    else:
+        typer.echo(text)
+
+
+def _shown(path: Path) -> str:
+    """A path relative to the repo when it is inside it, else just its file name (no local paths)."""
+    try:
+        return str(Path(path).resolve().relative_to(REPO_ROOT))
+    except ValueError:
+        return Path(path).name
 
 
 @lesson_app.command("diff")

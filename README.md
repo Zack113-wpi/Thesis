@@ -113,7 +113,17 @@ tutor compile --case <case_id> --report reports/compile_<case>.md
 - This writes `data/lessons/<lesson_id>.json` with `reviewed: false`, about $0.03 per lesson. The lesson ID is the case ID with every character other than a letter or digit turned into `_`, unless you give `--lesson-id`.
 - **The compile report** lists the stages, what is released, requestable or held back, and the flags for the reviewer.
 
-**Review the lesson file**, then approve it:
+**Review the lesson file.** A review sheet helps:
+
+```bash
+tutor lesson sheet <lesson_id> --out reports/review_<lesson_id>.md
+```
+
+- **What it lays out:** the structural checks and two code flags, then the brief and each stage as the novice and the classifier meet them, with a checklist.
+- **The two flags:** context released together with a later check's answer, and checks that come after the turning point.
+- **Cost:** no LLM calls.
+
+Then approve it:
 
 ```bash
 tutor lesson check <lesson_id>

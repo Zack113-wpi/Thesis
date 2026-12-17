@@ -29,6 +29,7 @@ from capture.schema import (
     UNKNOWN,
     Confidence,
     GapState,
+    InputKind,
     ItemType,
     RelationType,
     Source,
@@ -45,7 +46,7 @@ __all__ = [
     # views and filter
     "RecordView", "RelationView", "CaseSummaryView", "CaseInfo", "CaseLink", "SearchHit", "RecordFilter",
     # vocabulary, re-exported so the tutor never imports capture.schema
-    "ItemType", "Source", "Confidence", "Status", "RelationType", "TargetKind", "UNKNOWN", "NONE", "NA",
+    "ItemType", "Source", "Confidence", "Status", "RelationType", "TargetKind", "InputKind", "UNKNOWN", "NONE", "NA",
 ]
 
 # The reason Merge.confirm writes when an expert confirms an agent-inferred record (Q3).
@@ -63,7 +64,8 @@ _RECORD_SELECT = f"""
     SELECT r.record_id, r.case_id, r.input_id, r.item_type, r.content, r.raw_value, r.event_time,
            r.recorded_time, r.sequence, r.source, r.confidence, r.context_tags, r.frame_before,
            r."trigger", r.frame_after, r.behavior_change,
-           {_CURRENT_STATUS} AS status, {_STATUS_REASON} AS status_reason, {_CONFIRMED} AS confirmed_by_expert
+           {_CURRENT_STATUS} AS status, {_STATUS_REASON} AS status_reason, {_CONFIRMED} AS confirmed_by_expert,
+           (SELECT i.kind FROM inputs i WHERE i.input_id = r.input_id) AS input_kind
     FROM records r
 """
 _GAP_STATE = """
@@ -120,11 +122,14 @@ class RecordView(_View):
       agent_inferred, so show it as "agent_inferred · confirmed by expert").
     - `relations`: relations stored on this record (it is the source).
     - `referenced_by`: relations from other records that point at this one.
+    - `input_kind`: the kind of the record's input (document, transcript, answer or agent_proposal), so
+      a reader can tell what came from an answer to one follow-up question (P2).
     """
 
     record_id: str
     case_id: str
     input_id: str
+    input_kind: InputKind
     item_type: ItemType
     content: str
     raw_value: str

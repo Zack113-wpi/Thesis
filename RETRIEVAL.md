@@ -27,16 +27,17 @@ The functions the spec names are methods of `CaptureReader`, with the spec's arg
 | `get_records(record_ids)` | `list[RecordView]` in the order asked (added for the disclosure gate) |
 
 All results are frozen Pydantic models, so the tutor cannot change them. The vocabulary is re-exported from this module, so the tutor never imports `capture.schema`:
-- `ItemType`, `Source`, `Confidence`, `Status`, `RelationType`, `TargetKind`
+- `ItemType`, `Source`, `Confidence`, `Status`, `RelationType`, `TargetKind`, `InputKind`
 - `UNKNOWN`, `NONE`, `NA`
 
 ## Records: `RecordView`
 
-`RecordView` has every field of the spec's record schema except the embedding:
+`RecordView` has every field of the spec's record schema except the embedding, plus the kind of the record's input:
 
 | Field | Meaning |
 | --- | --- |
 | `record_id`, `case_id`, `input_id` | IDs. Record IDs are global (`R1`, `R2`, …), not per case. |
+| `input_kind` | The kind of the record's input: `document`, `transcript`, `answer` (to one follow-up question) or `agent_proposal`. Added at P2 for the review flag on stage-start context. |
 | `item_type` | One of the 17 item types. |
 | `content` | The expert's terms. |
 | `raw_value` | For an observation: the reading with no interpretation, or `"none"` if the input gave none. `"n/a"` for other types. |
