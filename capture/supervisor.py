@@ -1,7 +1,7 @@
 """Supervisor (code, no LLM).
 
 Two jobs:
-1. Run the eight gap rules over a case and keep each gap's state
+1. Run the nine gap rules over a case and keep each gap's state
    (open -> asked -> answered). Answered gaps are never re-opened or re-asked.
 2. Build each specialist's context by filtering records by type and order,
    never by judging what an individual record says, and render it as
@@ -19,6 +19,11 @@ inputs and timeline order. The agreed readings (PLAN.md §5, Q4/Q5) are:
   hypothesis still standing when it was made. A hypothesis stops standing once a
   record earlier than the decision rules it out, contradicts it or revises it, or
   once its status is `revised`. Disputed hypotheses (restatements) don't count.
+- novice_request (Q51 a, the ninth rule, added at P4): one gap per group in the case's
+  `novice_requests` inputs (core.handoff), the requests novices made that the lesson had no check for.
+  The gap targets the record behind the closest check, so the answer is placed next to it. A group
+  whose key an earlier file already had is the same gap, so a request group is asked once.
+  This rule reads inputs as well as records; the other eight read records only.
 """
 
 from __future__ import annotations
@@ -30,9 +35,21 @@ import numpy as np
 
 from capture.config import CaptureConfig, GapsConfig
 from capture.merge import parse_event_time
-from capture.schema import NONE, UNKNOWN, Gap, GapRule, GapState, ItemType, Record, RelationType, Status
+from capture.schema import (
+    NONE,
+    UNKNOWN,
+    Gap,
+    GapRule,
+    GapState,
+    InputKind,
+    ItemType,
+    Record,
+    RelationType,
+    Status,
+)
 from capture.store import CaptureStore
 from core.embeddings import Embedder, cosine
+from core.handoff import NoviceRequestsFile
 from core.render import render_record
 
 # Item types the turning-point detector sees (spec: "hypotheses, decisions, cues,
@@ -221,8 +238,38 @@ def rule_missing_frame(records: list[Record]) -> list[GapFinding]:
     return findings
 
 
-def find_gaps(records: list[Record], config: GapsConfig | None = None) -> list[GapFinding]:
-    """All gap findings for a case's records (in timeline order), rule by rule.
+def _quoted(group, limit: int = 6) -> str:
+    shown = [f"\"{r.text}\"" + (f" ({r.times} times)" if r.times > 1 else "") for r in group.requests[:limit]]
+    more = len(group.requests) - limit
+    return "; ".join(shown) + (f"; and {more} more" if more > 0 else "")
+
+
+def rule_novice_request(records: list[Record], requests: list[NoviceRequestsFile]) -> list[GapFinding]:
+    """Q51 (a): one finding per request group, files in input order; a key seen in an earlier file is
+    not repeated (its gap already exists, whatever state it is in)."""
+    in_case = {r.record_id for r in records if r.status != Status.disputed}  # a disputed target would drop the gap
+    seen: set[str] = set()
+    findings = []
+    for data in requests:
+        for g in data.groups:
+            if g.key in seen:
+                continue
+            seen.add(g.key)
+            target = g.closest.record_id if g.closest and g.closest.record_id in in_case else NONE
+            closest = (f" The closest thing the lesson offers is the check \"{g.closest.name}\", from {target}."
+                       if target != NONE else " The lesson offers nothing close to it.")
+            findings.append(GapFinding(
+                GapRule.novice_request, (target,) if target != NONE else (), target,
+                f"Novices working through this case asked for something the case does not record, "
+                f"{g.times} time(s) in {len(g.sessions)} session(s): {_quoted(g)}.{closest}",
+                key=g.key))
+    return findings
+
+
+def find_gaps(records: list[Record], config: GapsConfig | None = None,
+              requests: list[NoviceRequestsFile] | None = None) -> list[GapFinding]:
+    """All gap findings for a case's records (in timeline order), rule by rule. `requests` are the
+    case's novice-requests files in input order (Q51 a).
 
     Q16: no gap is opened on a disputed record (a restatement, near-duplicate or rejected inference),
     and disputed records don't fill a missing section. Their links still count, so a disputed cue
@@ -239,6 +286,7 @@ def find_gaps(records: list[Record], config: GapsConfig | None = None) -> list[G
         *rule_missing_section([r for r in records if r.record_id not in disputed]),
         *rule_needs_confirmation(records),
         *rule_missing_frame(records),
+        *rule_novice_request(records, requests or []),
     ]
     return [f for f in findings if not disputed.intersection(f.record_ids)]
 
@@ -260,7 +308,7 @@ class Supervisor:
         """Run the rules; open new gaps; close open/asked gaps whose rule no longer fires.
         Answered gaps are left alone even if their rule fires again (never re-asked)."""
         input_id = input_id or self.store.latest_input_id(case_id)
-        findings = find_gaps(self.store.get_case_records(case_id), self.config.gaps)
+        findings = find_gaps(self.store.get_case_records(case_id), self.config.gaps, self.requests(case_id))
         firing = set()
         update = GapUpdate()
         for f in findings:
@@ -276,6 +324,11 @@ class Supervisor:
                 self.store.set_gap_state(gap.gap_id, GapState.answered, f"resolved by input {input_id}", input_id)
                 update.resolved.append(gap.gap_id)
         return update
+
+    def requests(self, case_id: str) -> list[NoviceRequestsFile]:
+        """The case's novice-requests files, in input order. They were validated when stored."""
+        return [NoviceRequestsFile.model_validate_json(i.text) for i in self.store.get_inputs(case_id)
+                if i.kind == InputKind.novice_requests]
 
     def mark_asked(self, gap_id: str, question_id: str) -> None:
         gap = self._gap(gap_id)

@@ -38,6 +38,7 @@ from capture.schema import (
     NONE,
     CandidateRecord,
     Confidence,
+    GapRule,
     InputKind,
     ItemType,
     ProposalKind,
@@ -201,11 +202,12 @@ class QuestionWriter:
         self.proposal_merge = proposal_merge
         self.config = config
 
-    def run(self, case_id: str) -> QuestionRun:
+    def run(self, case_id: str, rules: set[GapRule] | None = None) -> QuestionRun:
+        """A round of questions on the open gaps (only those of `rules`, when given: P4's follow-up round)."""
         run = QuestionRun(case_id)
-        gaps = self.supervisor.open_gaps(case_id)
+        gaps = [g for g in self.supervisor.open_gaps(case_id) if rules is None or g.rule in rules]
         if not gaps:
-            run.skipped = "no open gaps"
+            run.skipped = "no open gaps" + (f" of rule {', '.join(sorted(r.value for r in rules))}" if rules else "")
             return run
         ctx = self.supervisor.question_writer_context(case_id, gaps)
         q = self.config.questions
@@ -213,12 +215,13 @@ class QuestionWriter:
                                {"case_summary": ctx.summary, "gaps": ctx.text,
                                 "max_questions": q.max_questions_per_round,
                                 "max_timing_questions": q.max_timing_questions_per_round},
-                               context={"case_id": case_id, "purpose": "question round"})
+                               context={"case_id": case_id, "purpose": "follow-up round" if rules else "question round"})
         if result.value is None:
             run.failed = True
             return run
         run.round = self.proposal_merge.accept_questions(case_id, result.value.questions,
-                                                         result.value.vague_records, result.call_ids[-1])
+                                                         result.value.vague_records, result.call_ids[-1],
+                                                         only_gaps={g.gap_id for g in gaps} if rules else None)
         return run
 
 

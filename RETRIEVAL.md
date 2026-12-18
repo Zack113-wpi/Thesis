@@ -37,7 +37,7 @@ All results are frozen Pydantic models, so the tutor cannot change them. The voc
 | Field | Meaning |
 | --- | --- |
 | `record_id`, `case_id`, `input_id` | IDs. Record IDs are global (`R1`, `R2`, …), not per case. |
-| `input_kind` | The kind of the record's input: `document`, `transcript`, `answer` (to one follow-up question) or `agent_proposal`. Added at P2 for the review flag on stage-start context. |
+| `input_kind` | The kind of the record's input: `document`, `transcript`, `answer` (to one follow-up question) or `agent_proposal`. Added at P2 for the review flag on stage-start context. (A `novice_requests` input, added at P4, makes no records, so no record has that kind.) |
 | `item_type` | One of the 17 item types. |
 | `content` | The expert's terms. |
 | `raw_value` | For an observation: the reading with no interpretation, or `"none"` if the input gave none. `"n/a"` for other types. |

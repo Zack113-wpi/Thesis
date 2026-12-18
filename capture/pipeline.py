@@ -4,6 +4,9 @@
 - round:   turning-point detector -> gap rules -> question writer -> questions for the expert
 - answer:  answer -> Extractor (with the question's context) -> Merge, placed next to the gap's
            record -> expert verdicts on inferred records (Q3) -> gap answered -> gap rules
+- requests (P4, Q51 a): a tutor's novice-requests file -> stored as an input, no records -> gap rules
+           (novice_request opens one gap per request group)
+- follow-up round: gap rules -> question writer on the novice_request gaps only
 
 Every step that writes goes through Merge or ProposalMerge; this module only
 decides the order.
@@ -18,9 +21,15 @@ from capture.extractor import NEW_CASE, NOT_AN_ANSWER, Extractor, split_into_chu
 from capture.merge import Merge
 from capture.pair_checker import PairCheck, PairChecker
 from capture.schema import NONE, GapRule, InputKind, Question
-from capture.specialists import QuestionRun, QuestionWriter, TurningPointDetector, TurningPointRun
+from capture.specialists import (
+    QuestionRun,
+    QuestionWriter,
+    TurningPointDetector,
+    TurningPointRun,
+)
 from capture.store import CaptureStore
 from capture.supervisor import GapUpdate, Supervisor
+from core.handoff import dump_requests, parse_requests
 from core.render import render_records
 
 
@@ -37,6 +46,15 @@ class IngestResult:
     pair_checks: list[PairCheck] = field(default_factory=list)
     confirmations: list[dict] = field(default_factory=list)  # answers only (Q3)
     gaps: GapUpdate | None = None
+
+
+@dataclass
+class RequestsResult:
+    input_id: str
+    case_id: str
+    groups: int
+    requests: int
+    gaps: GapUpdate
 
 
 @dataclass
@@ -72,6 +90,20 @@ class CapturePipeline:
         result = self._extract_and_merge(case_id, input_id, kind, text, NOT_AN_ANSWER)
         result.gaps = self.supervisor.update_gaps(case_id, input_id)
         return result
+
+    def add_requests(self, case_id: str, text: str, source_path: str = NONE) -> RequestsResult:
+        """Store a tutor's novice-requests file (core.handoff) as an input of the case, then run the gap
+        rules: novice_request opens a gap for each request group not seen in an earlier file. No records
+        are written; the requests reach the expert only as questions."""
+        data = parse_requests(text)  # raises ValidationError on a bad file, before anything is written
+        if data.case_id != case_id:
+            raise ValueError(f"the requests file is for case {data.case_id!r}, not {case_id!r}")
+        if not self.store.get_case_records(case_id):
+            raise ValueError(f"case {case_id!r} has no records in this database")
+        input_id = self.store.add_input(case_id, InputKind.novice_requests, dump_requests(data),
+                                        source_path=source_path)
+        return RequestsResult(input_id, case_id, len(data.groups), sum(g.times for g in data.groups),
+                              self.supervisor.update_gaps(case_id, input_id))
 
     def answer(self, case_id: str, question_id: str, text: str, source_path: str = NONE) -> IngestResult:
         """Store the expert's answer to a question and merge what it adds. The question's gap is
@@ -141,4 +173,13 @@ class CapturePipeline:
         result.turning_points = self.turning_points.run(case_id)
         result.gaps = self.supervisor.update_gaps(case_id)
         result.questions = self.question_writer.run(case_id)
+        return result
+
+    def follow_up_round(self, case_id: str) -> RoundResult:
+        """P4: a round of questions from the novices' requests only. The gap rules run, then the question
+        writer sees only the open novice_request gaps (the round's usual limits apply). No turning-point
+        detector: the round asks what novices missed, nothing else."""
+        result = RoundResult(case_id)
+        result.gaps = self.supervisor.update_gaps(case_id)
+        result.questions = self.question_writer.run(case_id, rules={GapRule.novice_request})
         return result

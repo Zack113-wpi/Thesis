@@ -42,6 +42,7 @@ class TutorConfig(BaseModel):
     menu_max_items: int = Field(ge=2)
     request_matcher: Literal["llm", "embedding"]
     request_matcher_candidates: int = Field(ge=1)
+    request_group_threshold: float = Field(gt=0, le=1)  # P4
     probes_before_hint: int = Field(ge=1)
     turns_before_ladder: int = Field(ge=1)
     raw_turns_in_memory: int = Field(ge=0)

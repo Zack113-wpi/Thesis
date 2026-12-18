@@ -1,8 +1,9 @@
 """Command-line interface for the capture agent.
 
     capture ingest <file> --case <id> --kind document|transcript
-    capture questions --case <id> [--new-round]
+    capture questions --case <id> [--new-round] [--requests-only]
     capture answer --case <id> --question <qid> "<text>"   (or --file <path>)
+    capture requests --case <id> --file <requests.json>   (P4: the novices' "not recorded" requests)
     capture show --case <id>
     capture gaps --case <id> [--state open|asked|answered]
     capture trace --record <record_id>
@@ -21,6 +22,7 @@ from enum import StrEnum
 from pathlib import Path
 
 import typer
+from pydantic import ValidationError
 
 from capture.fixtures import CaseFileError, load_case_file, load_case_set
 from capture.runtime import CaptureApp, build_capture
@@ -100,6 +102,8 @@ def ingest(
 def questions(
     case: str = typer.Option(..., "--case"),
     new_round: bool = typer.Option(False, "--new-round", help="Write a new round even if questions are waiting."),
+    requests_only: bool = typer.Option(False, "--requests-only",
+                                       help="P4: a round from the novices' requests only (novice_request gaps)."),
     db: str = DB_OPTION,
 ) -> None:
     """Show the questions waiting for the expert, or write the next round if there are none."""
@@ -114,9 +118,11 @@ def questions(
         return
 
     start = _last_call_id(capture)
-    result = capture.pipeline.new_round(case)
+    result = capture.pipeline.follow_up_round(case) if requests_only else capture.pipeline.new_round(case)
     tp = result.turning_points
-    if tp.skipped != "none":
+    if tp is None:
+        typer.echo("Follow-up round from the novices' requests (no turning-point detector).")
+    elif tp.skipped != "none":
         typer.echo(f"Turning-point detector: skipped ({tp.skipped}).")
     elif tp.failed:
         typer.echo("Turning-point detector: failed twice (see llm_calls).")
@@ -191,6 +197,29 @@ def answer(
             typer.echo(render_record(position[r.record_id], r, confirmed=r.record_id in confirmed))
     typer.echo("\nCost of this answer:")
     typer.echo(_cost(capture, input_id=result.input_id))
+
+
+@app.command()
+def requests(
+    case: str = typer.Option(..., "--case", help="Case ID the requests are about."),
+    file: Path = typer.Option(..., "--file", exists=True, dir_okay=False,
+                              help="The file `tutor requests` wrote."),
+    db: str = DB_OPTION,
+) -> None:
+    """Store the novices' "not recorded" requests (P4, Q51 a) and open a novice_request gap for each
+    request group not already asked. No records are written and no LLM is called."""
+    capture = _build(db)
+    try:
+        result = capture.pipeline.add_requests(case, file.read_text(encoding="utf-8"), source_path=str(file))
+    except ValidationError as e:
+        _fail(f"{file} is not a novice-requests file: {e.error_count()} problem(s); first: {e.errors()[0]['msg']}")
+    except ValueError as e:
+        _fail(str(e))
+    typer.echo(f"Input {result.input_id}: {result.groups} request group(s), {result.requests} request(s).")
+    typer.echo(_gap_update_line(result.gaps))
+    for gap in (capture.store.get_gap(g) for g in result.gaps.opened):
+        typer.echo(f"  {gap.gap_id} [{','.join(gap.record_ids) or 'case'}] {gap.description}")
+    typer.echo(f"\nAsk them with: capture questions --case {case} --new-round --requests-only")
 
 
 @app.command()

@@ -3,6 +3,7 @@
     e2e run <scenario dir> [--rounds N] [--sessions N] [--personas a,b] [--max-turns N]
             [--allow-unreviewed] [--folder <run folder>] [--report <file.md>] [--quiet]
     e2e resume <run folder> [--report <file.md>] [--quiet]
+    e2e follow-up <run folder> [--report <file.md>] [--quiet]
     e2e report <run folder> [--out <file.md>]
 
 `run` makes a run folder (default `data/db/e2e/<scenario>_<time>/`), runs the C6 harness on the
@@ -12,6 +13,9 @@ the simulated sessions (Q47 a: every persona x 2, coach mode) and writes the com
 `reports/t8_<date>_e2e.md`). `resume` refuses a lesson that has not been reviewed. With
 `--allow-unreviewed`, `run` goes straight through on the unreviewed lesson and the report says so on
 its first line (for test runs). `report` writes the report again from the run folder without LLM calls.
+`follow-up` (P4, Q51 a) sends the finished set's "not recorded" requests back to the synthetic expert in one
+follow-up round, recompiles the lesson as the next version and stops for your review; `resume` then runs a
+new set of sessions on it (e2e/follow_up.py).
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ from pathlib import Path
 import typer
 
 from capture.config import load_capture_config
+from e2e.follow_up import follow_up, follow_up_instructions
 from e2e.pipeline import (
     DEFAULT_SESSIONS,
     E2EError,
@@ -114,6 +119,22 @@ def resume(
     except E2EError as e:
         _fail(str(e))
     _go(r, report, quiet, refuse_unreviewed=True)
+
+
+@app.command("follow-up")
+def follow_up_cmd(
+    folder: Path = RUN_FOLDER,
+    report: Path = REPORT,
+    quiet: bool = QUIET,
+) -> None:
+    """Send the last set's "not recorded" requests back to the expert, recompile, stop for your review (P4)."""
+    try:
+        r = Run.load(folder)
+        phase = follow_up(r, factories(), log=typer.echo)
+    except E2EError as e:
+        _fail(str(e))
+    typer.echo(follow_up_instructions(r, phase))
+    _go(r, report, quiet)
 
 
 @app.command("report")

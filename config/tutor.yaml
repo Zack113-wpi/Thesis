@@ -24,6 +24,12 @@ request_match_threshold: 0.50
 menu_margin: 0.05
 menu_max_items: 3
 
+# `tutor requests` (P4, Q51 a): the "Not recorded in this case" requests of a lesson's sessions go back to
+# capture as a novice-requests file. Two request texts are in one group when the cosine similarity of
+# their embeddings is at least this, directly or through other texts in the group. 0.70 from the T8
+# run's set 2 (23 requests): the coupling requests form one group, unrelated ones stay apart.
+request_group_threshold: 0.70
+
 # Policy (coach mode).
 # Consecutive unproductive investigate turns before the hint level goes up one (P14).
 probes_before_hint: 2

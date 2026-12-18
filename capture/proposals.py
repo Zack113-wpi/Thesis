@@ -102,7 +102,9 @@ class ProposalMerge:
     # -- questions and vague-record flags -------------------------------------
 
     def accept_questions(self, case_id: str, questions: list[QuestionProposal], flags: list[VagueRecordFlag],
-                         llm_call_id: int) -> QuestionRound:
+                         llm_call_id: int, only_gaps: set[str] | None = None) -> QuestionRound:
+        """`only_gaps`: the gaps the writer was shown, when it was shown only some (P4's follow-up round);
+        a question for another open gap is dropped."""
         cfg = self.config
         result = QuestionRound(case_id, self.store.next_question_round(case_id))
         open_gaps = {g.gap_id: g for g in self.supervisor.open_gaps(case_id)}
@@ -116,6 +118,8 @@ class ProposalMerge:
                 reason = "blank question"
             elif gap is None:
                 reason = self._why_not_open(case_id, gap_id)
+            elif only_gaps is not None and gap_id not in only_gaps:
+                reason = "not one of the gaps this round was about"
             elif gap_id in {g for g, _ in accepted}:
                 reason = "second question for the same gap"
             elif len(accepted) >= cfg.max_questions_per_round:

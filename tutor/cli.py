@@ -12,6 +12,7 @@
     tutor trace --session <id> [--turn N] [--context]
     tutor sim --lesson <id> [--persona <name>|all] [--runs N] [--mode ...] [--max-turns N] [--quiet]
     tutor sim-report --lesson <id> --tutor-db <db> [--tutor-db <db> ...] [--audit] [--out <file.md>]
+    tutor requests --lesson <id|file> --out <requests.json> [--tutor-db <db>] [--sessions S11,S12,...]
 
 `run` is interactive: the novice types a message per line (stdin), the tutor answers. `/quit` stops,
 leaving the session where it is. A lesson that has not been reviewed is refused unless
@@ -26,6 +27,9 @@ next lesson (tutor/sequencer.py), prints the pick, why, and the support fading s
 session as `run` does; `--dry-run` prints the course's concepts and plans and the pick, and stops. `run`
 also applies fading in coach mode (tutor/fading.py), unless `--no-fading`. `sim-course` runs simulated
 learners session after session through `next` (Q41), and `sim-course-report` reports them.
+`requests` (P4, Q51 a) writes the novice-requests file for `capture requests`: the lesson's "Not recorded
+in this case" requests, grouped by similarity (tutor/requests.py); by default from the sessions that ran
+the lesson at its current version.
 """
 
 from __future__ import annotations
@@ -38,8 +42,11 @@ from pathlib import Path
 import typer
 
 from capture.retrieval import CaptureReader, UnknownCaseError
+from core.calllog import CallLogger
 from core.config import REPO_ROOT, resolve_path
 from core.costs import cost_report, format_cost_report
+from core.embeddings import Embedder, OpenAIEmbedder
+from core.handoff import dump_requests
 from core.model_config import load_models_config
 from tutor.classifier import ClassifierFailed
 from tutor.compiler import (
@@ -49,10 +56,12 @@ from tutor.compiler import (
     format_compile_report,
 )
 from tutor.config import load_tutor_config
+from tutor.embed_cache import CachedEmbedder
 from tutor.fading import support_for
 from tutor.gate import LessonData
 from tutor.lesson import Lesson, check_lesson, load_lesson, save_lesson
 from tutor.lesson_diff import diff_lessons
+from tutor.requests import NoRequestsError, export_requests, format_requests
 from tutor.review import find_compile_report, review_sheet
 from tutor.runtime import TutorApp, build_tutor
 from tutor.schema import Mode
@@ -584,6 +593,44 @@ def sim_report(
         typer.echo(f"Wrote {out} ({len(found)} runs).")
     else:
         typer.echo(text)
+
+
+REQUESTS_OUT = typer.Option(..., "--out", dir_okay=False, help="Where to write the novice-requests file (JSON).")
+
+
+def _requests_embedder(store: TutorStore) -> Embedder:
+    """Embeddings for `requests`, through the tutor database's cache and call log."""
+    return CachedEmbedder(OpenAIEmbedder(load_models_config(), CallLogger(store.conn), agent="tutor.embeddings"),
+                          store.conn)
+
+
+@app.command("requests")
+def requests(
+    lesson: str = typer.Option(..., "--lesson", help="A lesson_id in the lessons directory, or a lesson file."),
+    out: Path = REQUESTS_OUT,
+    tutor_db: Path = TUTOR_DB,
+    sessions: str = typer.Option("", "--sessions",
+                                 help="Comma-separated session IDs (default: the sessions that ran this lesson "
+                                      "at its version)."),
+) -> None:
+    """Write the lesson's "Not recorded in this case" requests, grouped, for `capture requests` (P4).
+    Embeds the request texts (cached in the tutor database); no LLM calls."""
+    script = load_lesson(_lesson_path(lesson))
+    store = _open_store(tutor_db)
+    try:
+        chosen = [x.strip() for x in sessions.split(",") if x.strip()] or None
+        for session_id in chosen or []:
+            _session_or_fail(store, session_id)
+        try:
+            data = export_requests(store.conn, script, _requests_embedder(store),
+                                   load_tutor_config().request_group_threshold, chosen)
+        except NoRequestsError as e:
+            _fail(f"Nothing to write: {e}.")
+    finally:
+        store.conn.close()
+    out.write_text(dump_requests(data), encoding="utf-8")
+    typer.echo(format_requests(data))
+    typer.echo(f"Wrote {out}. Hand it to capture with: capture requests --case {data.case_id} --file {out}")
 
 
 if __name__ == "__main__":

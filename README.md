@@ -92,6 +92,21 @@ The capture database is `data/db/capture.db` unless you pass `--db`.
 
 **Notes:**
 - Each answer goes through extraction and Merge, and is placed in the timeline by the record its gap was about. The gap rules then run again.
+- **What novices asked for that the case does not record** comes back as a novice-requests file (P4). Make it on the tutor side, add it to the case, then ask about it in a follow-up round:
+
+  ```bash
+  tutor requests --lesson <lesson> --tutor-db <tutor.db> --out requests.json
+  ```
+
+  ```bash
+  capture requests --case <id> --file requests.json
+  ```
+
+  ```bash
+  capture questions --case <id> --new-round --requests-only
+  ```
+
+  `tutor requests` groups similar requests (no LLM calls). `capture requests` opens one `novice_request` gap per group. The round asks about those gaps only; answer them with `capture answer` as usual, then recompile the lesson.
 - `capture load-case` and `capture load-case-set` load hand-built cases (YAML) through Merge, for testing. Use a fresh database: record IDs are given in load order.
 
 **The synthetic expert (C6 harness)** answers the question loop from a scripted full story, and measures which hidden items the questions recovered:
@@ -181,7 +196,8 @@ e2e resume <run folder>
 1. `run` captures the case (3 rounds with the synthetic expert), compiles it and stops for your review.
 2. After you review and approve the lesson, `resume` runs the sessions (each persona twice) and writes the combined report.
 3. `e2e resume <run folder> --new-sessions` runs a further set of sessions after you edit the lesson, keeping the earlier set.
-4. `e2e report <run folder>` rewrites the report without any LLM calls.
+4. `e2e follow-up <run folder>` sends a finished set's "not recorded" requests back to the synthetic expert in one follow-up round, recompiles the lesson as the next version and stops for your review; `e2e resume <run folder>` then runs a new set on it (P4). The earlier lesson is kept in `lesson_v<n>/` with a diff (`lesson_diff_v<a>_v<b>.md`). The compiler starts from the case, so edits from your last review are not carried over: the diff shows them. A follow-up round costs about $0.30 up to the review.
+5. `e2e report <run folder>` rewrites the report without any LLM calls.
 
 **Cost:** a run with one set of sessions costs about $1.00–1.30.
 

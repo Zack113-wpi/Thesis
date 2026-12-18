@@ -33,6 +33,7 @@ Progress:
 - **P1 done 2026-12-17:** `README.md` (a run guide, with a quick-start path checked live) and `scripts/export_logs.py` (`core/export.py`: one CSV per table of a capture or tutor database; embeddings left out, and prompts and raw outputs only with `--full`). 598 offline tests, 6 of them new. Report: `reports/p1_2026-12-17.md`. Live cost $0.011.
 - **P2 done 2026-12-17:** the stage-start flag (Q55 a) in compile reports, `RecordView.input_kind`, `tutor lesson sheet`, and review sheets for the 8 unreviewed lessons in `reports/p2_review/`. 607 offline tests, 9 of them new. Report: `reports/p2_2026-12-17.md`. No live calls.
 - **P3 done 2026-12-18:** T8's 257 frame-classifier calls replayed on the cheap tier (`scripts/classifier_replay.py`, `tutor/classifier_replay.py`, `LLMClient.replay`). Outcomes the same in 18 of 20 sessions; the other 2 go from reached unprompted to missed, because the cheap tier is stricter about the acceptable alternative frames. A session set would cost about $0.15 instead of about $0.85. Q57 raised and decided 2026-12-18: (a), the classifier stays on the strong tier. 620 offline tests, 13 of them new. Report: `reports/p3_2026-12-18.md`. Live cost $0.136.
+- **P4 built 2026-12-18, stopped at the review:** the follow-up loop (Q51 a). It adds the `novice_requests` input kind, the ninth gap rule `novice_request`, `tutor requests`, `capture requests`, `capture questions --requests-only` and `e2e follow-up`. On T8's run, set 2's 23 "not recorded" requests formed 10 groups. The follow-up round asked 5 questions and got 4 answers from the story. It recovered H4 (the bearing alternative), 5 → 6 of 10, and the recompiled lesson v3 has the bearing checks the novices asked for. But the new "no bearing change" decision sits before the trigger cue and holds back the stage's later checks, the trigger among them: Q58 raised. 639 offline tests, 19 of them new. Report: `reports/p4_2026-12-18.md`; combined report so far: `reports/p4_2026-12-18_e2e.md`. Live cost $0.09.
 Deadline: 2027-05-01.
 
 ---
@@ -199,7 +200,7 @@ The record ID is included so LLM outputs can point at records. The tutor gate us
 ### Tables (`capture.db`)
 | Table | Contents |
 | --- | --- |
-| `inputs` | input_id, case_id, kind (`document` / `transcript` / `answer` / `agent_proposal`), text, source_path, question_id (`"none"` unless an answer), created_time |
+| `inputs` | input_id, case_id, kind (`document` / `transcript` / `answer` / `agent_proposal` / `novice_requests`, the last added at P4), text, source_path, question_id (`"none"` unless an answer), created_time |
 | `records` | All record-schema fields except status and relations. **Immutable:** SQLite triggers reject UPDATE and DELETE. |
 | `relations` | relation_id, source_record_id, type, target_id, target_kind (`record` / `question`), note, input_id, created_time |
 | `status_events` | record_id, status, reason, input_id, created_time. A record's current status is its latest event. |
@@ -248,6 +249,7 @@ As specified, with the agreed readings:
 - **missing_cue (Q4):** a decision or action with no *earlier* cue or observation linked to it by `led_to` (or `supports`).
 - **timeline_gap (Q5):** (a) `event_time` = "unknown", or (b) two records with the same non-unknown `event_time` that came from different inputs. At most `max_timing_questions_per_round` timing questions per round. No gap for the background types in `timeline_gap_skip_types` (Q17).
 - **Disputed records (Q16):** no gap involves a disputed record, and a disputed record doesn't fill missing_section. Links *from* a disputed record still count.
+- **novice_request (Q51 a, added at P4):** one gap per group of a `novice_requests` input (`core/handoff.py`): what novices asked for that the lesson had no check for. It points at the record behind the closest check (none if that record is disputed or there is no close check). A group already in an earlier requests file opens no new gap. Answers go after that record (`answer_placement: novice_request: after_target`).
 
 A gap is identified by a fingerprint of its rule plus its record IDs, so re-running the rules never duplicates gaps or re-asks answered ones. Each gap stores the record it points to (`target_record_id`, "none" for missing_section), which answer placement uses.
 
@@ -1029,6 +1031,14 @@ Result: applied 2026-12-17. In the second set of sessions all 10 novices started
 
 Recommendation: (a). The strong tier's agreement with itself (c) could also run in P6, as the instrument's test–retest reliability.
 
+**Q58 (raised at P4, 2026-12-18). A decision added before the trigger cue ends the stage's checks.** The follow-up round's bearing answer added a decision ("did not order a bearing change", R80). It was placed after the laser alignment check, before the trigger cue R31. The assignment rule "observation after its stage's decision → held back" counts any decision in the stage. So the recompiled lesson v3 lost the flow, alarm and valve checks, and its trigger check became the laser alignment check. See `reports/p4_2026-12-18.md` §3 and §5.
+
+- (a) Narrow the rule: only a decision at or after the stage's trigger cue (when known) holds back later observations; a decision before it belongs to the investigation in the old frame. Recompile v3 (≈ $0.03, with an `e2e follow-up --recompile` step), then review it with T8's edits on your word. A dry run of the assignment gives T8's checks plus the two bearing checks.
+- (b) Keep the rule and repair v3 by hand in the review.
+- (c) Keep the rule and run set 3 on v3 as compiled.
+
+Recommendation: (a).
+
 ## 10. Smaller choices I made (say if you want any changed)
 
 - **IDs:** `R`/`I`/`G`/`Q` + number, global across cases. Novice records use `N` + number.
@@ -1383,4 +1393,6 @@ Added after T8 (post-T8 work items, decided 2026-12-17):
 - **P2, `tutor lesson sheet <lesson>`:** a review sheet. It shows the structural checks, the stage-start and late-check flags, and the brief and each stage as the novice and the classifier meet them, with a checklist. It makes no LLM calls.
 - **P3, `LLMClient.replay`:** sends logged messages again, unchanged, to the model the agent's config names now; validation, the retry and logging are shared with `call`.
 - **P3, `learner_merge.counts_as_reframe`:** the Q8 reframe rule as a function, so the replay uses the session's own rule. The rule is unchanged.
+- **P4, the follow-up loop (Q51 a):** `core/handoff.py` defines the novice-requests file (`novice_requests/1`), the only link from the tutor back to capture; both halves import it and neither imports the other. `tutor requests --lesson <lesson> --out <file>` (`tutor/requests.py`) groups a lesson's "not recorded" requests: two request texts are in one group when their embeddings' cosine is at least `request_group_threshold` (0.70, `config/tutor.yaml`), directly or through other texts. Each group keeps its texts, how often each was asked, the sessions and stages, and the closest check with its source record. `capture requests --case <id> --file <file>` stores the file as an input of the new kind `novice_requests` (no records), and the new ninth gap rule `novice_request` opens one gap per group. `capture questions --new-round --requests-only` runs a follow-up round on those gaps only: no turning-point detector, and `accept_questions` rejects a question for any other gap. The question writer's prompt describes the rule.
+- **P4, `e2e follow-up <run folder>`** (`e2e/follow_up.py`): after a finished set, the set's requests go back to the synthetic expert in one follow-up round, recovery is measured before and after, and the lesson is recompiled as the next version (the old file kept as `lesson_v<n>/<lesson>.json`, with `compile_report_v<n>.md` and `lesson_diff_v<a>_v<b>.md`). The set is kept and the review cleared, so the run stops for review; `e2e resume` runs the next set. The combined report's §4 shows each follow-up round and the "not recorded" requests per set, and §5 its cost.
 - **P3, `scripts/classifier_replay.py`:** `run` replays a run's frame-classifier calls on another tier into a separate database (the run's database is opened read-only, and the script stops if the prompt changed); `compare` writes the label agreement, the policy facts each label set gives, and the turning-point outcomes.

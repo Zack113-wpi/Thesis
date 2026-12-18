@@ -16,6 +16,11 @@ at the first phase not done:
 4. sims     -- Q47 (a): each persona runs `sessions_per_persona` coach-mode sessions (T5's harness).
 5. report   -- the combined report (`e2e.report`).
 
+After a finished set of sessions, `e2e follow-up` (P4, Q51 a; e2e/follow_up.py) sends the set's "not
+recorded" requests back to capture, asks the synthetic expert one requests-only round, recompiles the
+lesson as the next version and clears the review, so the run stops for review again; `e2e resume` then
+runs a new set of sessions on it.
+
 The run folder holds everything a run made. Nothing here imports capture internals into the tutor:
 this package sits beside both halves, and the tutor still reads capture only through
 `capture.retrieval`.
@@ -106,6 +111,47 @@ class SimsPhase(_Model):
     lesson_version: int = 0  # the lesson version the set ran on (0: not recorded, before T8's Q49)
 
 
+class FollowUpQA(_Model):
+    question_id: str
+    gap_id: str
+    group_key: str  # the request group the gap is about
+    question: str
+    answered: bool = False
+    passage_id: str = ""  # the synthetic expert's passage; "none": "I don't recall that."
+    input_id: str = ""
+    created: list[str] = []
+
+
+class FollowUpPhase(_Model):
+    """P4: the novices' requests of one session set, back through capture into a recompiled lesson."""
+
+    number: int
+    after_set: int  # the session set whose requests went back (1 = the first set)
+    lesson_version_before: int
+    started: str
+    sessions: list[str]
+    requests_file: str  # in the run folder
+    groups: int
+    requests: int
+    tutor_first_call_id: int  # tutor.db calls after this one are the export's and the recompile's
+    input_id: str = ""  # the novice_requests input in capture.db
+    gaps_opened: list[str] = []
+    capture_first_call_id: int = 0  # capture.db calls after this one ...
+    capture_last_call_id: int = 0  # ... up to this one are the follow-up round's (0: not finished)
+    round_done: bool = False
+    skipped: str = ""  # why the question writer asked nothing
+    rejected_questions: int = 0
+    questions: list[FollowUpQA] = []
+    hidden_items: int = 0
+    recovered_before: list[str] = []
+    recovered_after: list[str] = []
+    previous_lesson: str = ""  # the lesson before the recompile, kept in the run folder
+    compile: CompilePhase | None = None
+    compile_report: str = ""
+    lesson_diff: str = ""
+    finished: str = ""
+
+
 class RunState(_Model):
     scenario: str  # the scenario directory, relative to the repo root when inside it
     scenario_name: str
@@ -122,6 +168,7 @@ class RunState(_Model):
     review: ReviewPhase | None = None
     sims: SimsPhase | None = None
     earlier_sims: list[SimsPhase] = []  # finished session sets kept by `resume --new-sessions` (Q49)
+    follow_ups: list[FollowUpPhase] = []  # P4: `e2e follow-up`
     report: str = ""
 
 
@@ -272,11 +319,20 @@ def compile_phase(run: Run, factories: Factories, log: Callable[[str], None] = p
         tutor.reader.close()
 
 
+def latest_compile(run: Run) -> tuple[CompilePhase | None, Path]:
+    """The compile that made the lesson file as it is now (a follow-up's recompile, or the first), and its
+    report."""
+    for f in reversed(run.state.follow_ups):
+        if f.compile is not None and not f.compile.error:
+            return f.compile, run.folder / f.compile_report
+    return run.state.compile, run.folder / COMPILE_REPORT
+
+
 def review_instructions(run: Run) -> str:
     folder = shown(run.folder)
     return "\n".join([
         f"The run stops here for your review (Q44 a). Lesson: {shown(run.lesson_path)}",
-        f"Compile report (flags for the reviewer first): {folder}/{COMPILE_REPORT}",
+        f"Compile report (flags for the reviewer first): {shown(latest_compile(run)[1])}",
         "Read the lesson, edit it if needed, then approve it:",
         f"  tutor lesson approve {shown(run.lesson_path)} --capture-db {shown(run.capture_db)}",
         "Then run the sessions and write the report:",

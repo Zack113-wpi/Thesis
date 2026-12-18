@@ -89,6 +89,7 @@ class InputKind(StrEnum):
     transcript = "transcript"
     answer = "answer"
     agent_proposal = "agent_proposal"  # specialist output (turning points, links)
+    novice_requests = "novice_requests"  # P4 / Q51 (a): a tutor's "not recorded" requests (core.handoff); no records
 
 
 class GapRule(StrEnum):
@@ -100,6 +101,7 @@ class GapRule(StrEnum):
     missing_section = "missing_section"
     needs_confirmation = "needs_confirmation"
     missing_frame = "missing_frame"  # Q45 (b), added at T8 with the author's approval
+    novice_request = "novice_request"  # Q51 (a), added at P4 with the author's approval
 
 
 class GapState(StrEnum):
