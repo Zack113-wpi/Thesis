@@ -94,7 +94,12 @@ workbench
 - **Capture page:** pick a case or start a new one. **Add text or a document** takes pasted text or a file (.txt, .md, .pdf or .docx; only the text is kept, so a scanned PDF has nothing to give). **Questions for the expert** writes the next round of questions and has a box to answer each one. **Case** and **Gaps** show the timeline, summary and gaps; **Costs** shows what the case's calls cost.
 - **Lesson page:** compile a case into a lesson, then read its review sheet and its compile report (the flags and the sentences close to held-back records) and press **Approve**. Compiling over an existing lesson makes the next version and keeps the old file in `lesson_v<n>/`.
 - **Tutor page:** pick a lesson, a learner ID and a mode, and start a chat. **Reset chat** starts the lesson again in a new session; the old one stays in the tutor database. **Details** shows what the tutor decided each turn (the rule, the moves, how your message was read). Only approved lessons are listed unless **Try before approving** is on; a session on an unapproved lesson is marked as such in the tutor database.
-- **One database case can't take new material:** the pump case in a `p4_capture.db` made from the p4 snapshot was embedded with the offline test embedder, so adding to it is refused with a message. Add new material as a new case.
+- **A case embedded with another model can't take new material:** adding to it is refused with a message. The pump case in the `p4_capture.db` you made with the test helper is one. Rebuild that database from the p4 snapshot with real embeddings (it costs well under a cent), then point the workbench at the new file:
+
+  ```bash
+  capture restore-export data/cases/pump_low_flow/p4_e2e/capture_export.json --db data/db/p4_real.db
+  ```
+
 - It listens on your computer only. Anyone who can open it can spend your API key.
 
 ## Capture: from an expert to a case
@@ -112,6 +117,7 @@ The capture database is `data/db/capture.db` unless you pass `--db`.
 | 7. Link turning points to other cases | `capture link --case <id>` |
 | 8. Export the case as JSON | `capture export --case <id> --out case.json` |
 | 9. See what the calls cost | `capture costs --case <id>` |
+| 10. Put an exported case back into a new database (same IDs, real embeddings) | `capture restore-export case.json --db <new.db>` |
 
 **Notes:**
 - Each answer goes through extraction and Merge, and is placed in the timeline by the record its gap was about. The gap rules then run again.

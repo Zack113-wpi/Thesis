@@ -11,6 +11,7 @@
     capture export --case <id> [--out <file>]
     capture costs [--case <id>]
     capture load-case <case file>   (a hand-built case through Merge, e.g. the T1 fixture)
+    capture restore-export <export.json> --db <new.db>   (an exported case back into a new database; Q63)
 
 Every command takes --db to use another database than config/capture.yaml's.
 """
@@ -27,6 +28,7 @@ from pydantic import ValidationError
 from capture.documents import DocumentError, read_document
 from capture.fixtures import CaseFileError, load_case_file, load_case_set
 from capture.pipeline import EmbedderMismatch
+from capture.restore import RestoreError, read_export, restore_export, restore_report
 from capture.runtime import CaptureApp, build_capture
 from capture.views import (
     answer_report,
@@ -294,6 +296,27 @@ def load_case_set_command(
         ids = list(case.temp_ids.values())
         typer.echo(f"Loaded case {case.case_id}: {len(ids)} records ({ids[0]}–{ids[-1]}).")
     typer.echo(f"Added {len(loaded.relation_ids)} cross-case link(s).")
+
+
+@app.command("restore-export")
+def restore_export_command(
+    file: Path = typer.Argument(..., exists=True, dir_okay=False, help="A file written by `capture export`."),
+    db: str = typer.Option(..., "--db", help="The database to restore into: a new one (it must hold no case)."),
+) -> None:
+    """Put an exported case back into a new database, with the same IDs, so its lessons still fit and
+    capture can carry on (Q63). Records are re-embedded with the configured embedding model."""
+    try:
+        data = read_export(file)
+    except RestoreError as exc:
+        _fail(str(exc))
+    capture = _build(db)
+    start = _last_call_id(capture)
+    try:
+        result = restore_export(capture.store, data, capture.embedder)
+    except RestoreError as exc:
+        _fail(str(exc))
+    typer.echo(restore_report(result, db))
+    typer.echo(_cost(capture, after_call_id=start))
 
 
 if __name__ == "__main__":

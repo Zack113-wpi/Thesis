@@ -250,7 +250,10 @@ def trace_text(store: CaptureStore, calls: CallLogger, record_id: str) -> str:
     created = next((e.details for e in log if e.decision == "created"), {})
     source_calls = _source_calls(store, calls, record, created)
     out += ["", "Proposed by:"]
-    if not source_calls:
+    if not source_calls and created.get("llm_call_ids"):
+        out.append(f"  (LLM call(s) {', '.join(map(str, created['llm_call_ids']))} are not in this database: "
+                   "the case was restored from an export)")
+    elif not source_calls:
         out.append("  (no LLM call found: written directly, e.g. by a test)")
     for c in source_calls:
         out.append("  " + _call_line(c))
