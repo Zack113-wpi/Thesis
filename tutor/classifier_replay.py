@@ -309,7 +309,8 @@ def policy_facts(rows: list[TurnRow], which: str) -> list[dict[str, object] | No
             "commitment counted": (ChangeType.commitment in kinds) if t.phase in (Phase.frame, Phase.survival)
             else None,
             "productive": (bool(_PRODUCTIVE & set(kinds)) or bool(new)) if investigate else None,
-            "question": o.move_type == MoveType.question or ChangeType.question in kinds,
+            "question": (o.move_type == MoveType.question or ChangeType.question in kinds
+                         or ChangeType.concept_question in kinds),
             "survival answered": (o.tp_comparison.survival_response != SurvivalResponse.not_applicable)
             if t.phase == Phase.survival else None,
             "reflection given": (o.move_type == MoveType.reflect or ChangeType.reflection in kinds)

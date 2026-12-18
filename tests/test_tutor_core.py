@@ -933,7 +933,9 @@ def _sweep_moves(data: LessonData, k: int) -> list[MoveStep]:
         MoveStep(Move.probe, {"level": 0, "focus": "first_check"}),
         MoveStep(Move.probe, {"level": 0, "focus": "open"}),
         MoveStep(Move.deflect_probe, {"question_ids": []}),
+        MoveStep(Move.explain_concept, {"question_ids": []}),  # Q59 (a)
         MoveStep(Move.check_result, {"replies": replies}),
+        MoveStep(Move.check_result, {"replies": [{**r, "partial": True} for r in replies]}),  # U1
         MoveStep(Move.check_menu, {"replies": [reply("menu", [c.check_id for c in available[:2]], "data")]}),
         MoveStep(Move.not_recorded, {"replies": [reply("not_recorded", [], "oil analysis")]
                                      + [reply("not_available", [c.check_id], "that later check") for c in later]}),

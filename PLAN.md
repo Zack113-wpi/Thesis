@@ -36,6 +36,8 @@ Progress:
 - **P4 built 2026-12-18, stopped at the review:** the follow-up loop (Q51 a). It adds the `novice_requests` input kind, the ninth gap rule `novice_request`, `tutor requests`, `capture requests`, `capture questions --requests-only` and `e2e follow-up`. On T8's run, set 2's 23 "not recorded" requests formed 10 groups. The follow-up round asked 5 questions and got 4 answers from the story. It recovered H4 (the bearing alternative), 5 → 6 of 10, and the recompiled lesson v3 has the bearing checks the novices asked for. But the new "no bearing change" decision sits before the trigger cue and holds back the stage's later checks, the trigger among them: Q58 raised. 639 offline tests, 19 of them new. Report: `reports/p4_2026-12-18.md`; combined report so far: `reports/p4_2026-12-18_e2e.md`. Live cost $0.09.
 - Q58 decided 2026-12-18: (a), and applied. Only a decision at or after its stage's trigger cue now holds back later observations; of the local cases, only the end-to-end run's is affected. `e2e follow-up --recompile` recompiled v3 ($0.03): T8's checks again, with the valve-opening check as the trigger, plus the bearing-temperature and spectrum checks. It waits for your review (sheet: `reports/p4_review_pump_p101_e2e_v3.md`). 642 offline tests, 22 of them new.
 - **P4 done 2026-12-18:** v3 reviewed on your word (T8's two edits repeated: the throttle test held back, R24–R26 in the flow check), approved, and set 3 run. "Not recorded" requests fell from 23 to 7, and 16 check requests drew on the follow-up's bearing records. But fewer novices reached the turning point unprompted: 5 unprompted, 3 with help and 2 missed, against 9 and 1 in set 2. The 5 others never asked for the valve check, and 4 of them followed the bearing checks first. Whether that holds is for P6's repeat runs. Approved v3 and the case export kept in `data/cases/pump_low_flow/p4_e2e/`. 643 offline tests, 23 of them new. Report: `reports/p4_2026-12-18.md` §7; combined report `reports/p4_2026-12-18_e2e.md`. Live cost $1.16 in all.
+- **Your own session, 2026-12-18:** you ran the tutor on v3 from the command prompt. It turned your concept question ("what is broad-band noise?") into a hint, answered a trend question by repeating one reading, and kept asking about an explanation you had dropped. You also asked for a way to go back and forth between capture and the tutor. Q59–Q62 raised and decided 2026-12-18: the recommendations (Q59 a: explain concept questions from general knowledge; Q60: a Streamlit workbench; Q61: txt, md, pdf and docx uploads; Q62: an Approve button and a "try before approving" switch). New items before P5: U1 (the tutor fixes), then U2 (the workbench); "CLI only" no longer holds, and the CLI stays.
+- **U1 done 2026-12-18:** the tutor fixes. Concept questions get an `explain_concept` move (Q59 a), a question on a hint turn is acknowledged, a trend request gets the one reading and "the rest is not recorded", and the summary follows a dropped or revised explanation. Your messages replayed twice; a simulated set on v3 (set 4): 8 unprompted, 1 with help, 1 missed (set 3: 5, 3, 2), no draft blocked, the leak audit 0 of 104. The set showed the first partial-result rule firing wrongly; it was tightened and checked on the set's 38 matcher calls. 678 offline tests, 35 of them new. Report: `reports/u1_2026-12-18.md`. Live cost ≈ $1.01.
 Deadline: 2027-05-01.
 
 ---
@@ -298,13 +300,13 @@ Added at T7:
 
 ### Turn loop (`tutor/session.py`)
 ```
-classify → handle check request → learner_merge → ledger → (summarize every N / on stage change)
+classify → handle check request → learner_merge → ledger → (summarize every N / on stage change / on a frame change, U1)
 → policy.decide → gate.build_context → responder → leak check (regenerate once → template) → store turn
 ```
 Each step is a plain function, and `session.py` only wires them together. T2 tests can therefore call merge, ledger, policy and gate directly with scripted classifier outputs.
 
 ### Moves (what the responder is asked to phrase)
-- **Coach mode:** `brief`, `prompt_frame`, `prompt_commit`, `probe`, `deflect_probe`, `check_result`, `check_menu`, `not_recorded`, `hint(level)`, `survival_prompt`, `reveal`, `reflect_prompt`, `close`, `end`, `redirect`.
+- **Coach mode:** `brief`, `prompt_frame`, `prompt_commit`, `probe`, `deflect_probe`, `explain_concept` (Q59 a), `check_result`, `check_menu`, `not_recorded`, `hint(level)`, `survival_prompt`, `reveal`, `reflect_prompt`, `close`, `end`, `redirect`.
 - **Modeling mode** adds `model_step`; **assessment mode** adds `ack`.
 
 ### Policy rule table (coach mode; first match wins; counts from `tutor.yaml`)
@@ -325,13 +327,14 @@ This formalizes the spec's rules. The order and the phase conditions are my read
 | P10 | phase = reflect | `reflect_prompt` | — |
 | P11 | phase = frame, not committed | `prompt_frame` (asks for whichever of problem, explanation or first check is missing) | No hints before commit (Q15) |
 | P12 | phase = frame, committed this turn | `probe` ("What will you check first?") | phase → investigate |
-| P13 | ask_help or ask_answer, committed, phase = investigate | `hint`, level + 1 (max 3) | Level 3 releases the trigger check → phase → survival |
+| P13 | ask_help or ask_answer, committed, phase = investigate | `hint`, level + 1 (max 3) | Level 3 releases the trigger check → phase → survival. U1: a question about the case asked on any hint turn (P13–P15) is acknowledged in the hint, not answered, and opens a deflected question |
 | P14 | unproductive_count ≥ `probes_before_hint` | `hint`, level + 1 | Count reset |
 | P15 | trigger not seen, level < 3, investigate turns since the last hint (or since the stage began, at level 0) ≥ `turns_before_ladder` | `hint` one level up, aimed at the trigger check | as P13 (Q22: repeats every `turns_before_ladder` turns) |
-| P16 | move = question | `deflect_probe` | Ledger: deflected question opens |
+| P16 | move = question, unless every question this turn is a concept question (Q59 a) | `deflect_probe` | Ledger: deflected question opens |
 | P17 | Otherwise | `probe` (level 0) | — |
 
 - **Unproductive turn** (as in the spec): no newly cited released item, no new hypothesis, no revision and no check request.
+- **Concept questions (Q59 a, U1):** a turn with a `concept_question` change (what a term means, or a general fact that doesn't depend on the case) gets an `explain_concept` move first, then whatever the matched row does (not after P00–P02). The responder answers in one to three sentences from general knowledge, says it is general background, and names no cause, reading of the case's data or check. The leak check applies as to any draft. Questions about the case are still turned back (P16). Assessment mode explains nothing; modeling mode answers any question from what has been shown.
 - **Assessment mode** keeps P00–P03, P05, P08 and P11 without coaching, and uses `ack` for everything else. Passing survival moves straight to the next stage. After the last stage comes one combined reveal, then close.
   - **A01 (Q25):** in the frame or investigate phase, once the novice has written `assessment_turns_per_stage` turns in the stage, the stage ends: an `ack` saying time is up, the turning point is scored (missed, unless the novice already reframed), then the next stage's brief or the combined reveal and close. P00, P01 and P03 still come first, so a trigger request on the last turn goes through.
 - **Modeling mode:** each novice turn advances `model_step`. Questions are answered only from what has been shown so far.
@@ -348,7 +351,7 @@ This formalizes the spec's rules. The order and the phase conditions are my read
 | prediction | prediction | `tests` target, if given | Opens prediction |
 | evidence_cited | evidence_cited | `supports` target (Q9) | Closes untested hypothesis |
 | commitment | commitment | `supports` target, if given | Sets the committed flag |
-| question / reflection | question / reflection | — | (A deflected question opens when policy deflects) |
+| question / concept_question (Q59 a) / reflection | question / question / reflection | — | (A deflected question opens when policy deflects) |
 
 - Relations to IDs that don't exist are rejected and logged.
 - A **contradiction** is flagged when a new record supports or tests a hypothesis the novice already dropped or revised.
@@ -407,6 +410,7 @@ This formalizes the spec's rules. The order and the phase conditions are my read
   | `turns_before_ladder` | 6 |
   | `validation_retries` | 1 (added at T3) |
   | `summarize_every_n_turns` | 4 |
+  | `summarize_on_frame_change` | true (U1: also summarize on a turn that states, revises or drops a hypothesis) |
   | `summary_max_words` | 250 (added at T3; "150 to 250 words", only the upper end enforced) |
   | `raw_turns_in_memory` | 3 |
   | `leak_threshold` | 0.70 (Q24; was 0.85) |
@@ -1041,6 +1045,21 @@ Recommendation: (a). The strong tier's agreement with itself (c) could also run 
 
 Recommendation: (a).
 
+Raised 2026-12-18 after your own session on v3 (see the progress line); decided 2026-12-18: the recommendations.
+
+**Q59. How should the tutor answer a question about a concept (like "what is broad-band noise?")? Decided: (a).**
+- (a) Explain it from general engineering knowledge: a short definition, labelled as general knowledge, naming no causes and not diagnosing the case, through the leak check. Questions that ask for the case's answer are still turned back, and a question is never swallowed by a hint.
+- (b) Acknowledge it but still turn it back.
+- (c) Answer only from the case: a definition only if the expert's records hold one, otherwise "not recorded".
+
+Recommendation: (a). Risk: a definition can point toward the answer; the "no causes" rule and the leak check keep it small, and the simulated sessions measure it.
+
+**Q60. What should the workbench be built with? Decided: Streamlit,** a Python library for small browser apps (the alternative: a hand-built page with a small server).
+
+**Q61. Which documents can be uploaded on the Capture page? Decided: text, Markdown, PDF and Word** (text extracted; images and table layout lost). The alternative: text and Markdown only.
+
+**Q62. Must a lesson be approved before you can chat with it? Decided: an Approve button** (runs the structural checks) **and a "try before approving" switch;** sessions on an unapproved lesson are marked in the database and kept out of the thesis numbers. The alternative: approval required every time.
+
 ## 10. Smaller choices I made (say if you want any changed)
 
 - **IDs:** `R`/`I`/`G`/`Q` + number, global across cases. Novice records use `N` + number.
@@ -1399,3 +1418,12 @@ Added after T8 (post-T8 work items, decided 2026-12-17):
 - **P4, Q58 (a): a stage's decision.** The assignment rule "observation after its stage's decision → held back" now counts only decisions at or after the stage's turning point's trigger cue; with the trigger unknown, any decision of the stage, as before (`tutor/assignment.py`). A decision before the trigger cue belongs to the investigation in the old frame.
 - **P4, `e2e follow-up <run folder>`** (`e2e/follow_up.py`): after a finished set, the set's requests go back to the synthetic expert in one follow-up round, recovery is measured before and after, and the lesson is recompiled as the next version (the old file kept as `lesson_v<n>/<lesson>.json`, with `compile_report_v<n>.md` and `lesson_diff_v<a>_v<b>.md`). The set is kept and the review cleared, so the run stops for review; `e2e resume` runs the next set. The combined report's §4 shows each follow-up round and the "not recorded" requests per set, and §5 its cost. `e2e follow-up --recompile [--reason <text>]` compiles the last round's lesson again before any session has run on it (after a compiler change); the replaced lesson, compile report and diff move to `superseded_v<n>_<k>/`. `tutor lesson sheet` now names the compile report next to the lesson file (an end-to-end run's) before the committed ones.
 - **P3, `scripts/classifier_replay.py`:** `run` replays a run's frame-classifier calls on another tier into a separate database (the run's database is opened read-only, and the script stops if the prompt changed); `compare` writes the label agreement, the policy facts each label set gives, and the turning-point outcomes.
+
+Added after P4 (U1, from your own session; Q59 a decided 2026-12-18):
+
+- **U1, concept questions (Q59 a):** the classifier has a new change type, `concept_question` (what a term means, or a general fact that doesn't depend on the case); the record written is a `question`. In coach mode the policy puts an `explain_concept` move before whatever the matched row does (not after P00–P02), and P16 deflects only when the turn has a question about the case. The gate tells the responder to answer in one to three sentences from general engineering knowledge, to say it is general background, and to name no cause, reading of the case's data or check; if it can't, to say it is something to work out from the data. The template, used when both drafts are blocked, says it can't go into that without getting ahead of the case.
+- **U1, a question on a hint turn:** a question about the case asked on a P13–P15 turn is acknowledged in the hint ("yours to work out from the data") and opens a deflected question in the ledger. Before, the hint replaced it and it was lost.
+- **U1, partial check results:** the request matcher also says whether its first pick gives only part of what was asked (`partial`): only for a trend, or readings at other times, of a check named for one reading; not for a comparison the novice wants to make, nor when the check's name covers the change. The gate tells the responder to give the result and, if part of what was asked is neither in it nor already released, to say that part is not recorded; the template says the one result is all the case records for the check. Before, a repeated reading read as "it stayed the same". The matcher's "not a match" list also gained: how a reading changed over a period, where the check is a test of how it responded to an action (a replay matched "vibration over time" to the trigger check).
+- **U1, an up-to-date frame:** the summarizer also runs on a turn that states, revises or drops a hypothesis (`summarize_on_frame_change`, before the reply); the memory view puts the current frame first and labels the summary as possibly older; the responder's prompt says the current frame wins and a dropped explanation is never called theirs. A check result given again is marked for the summarizer as the same result, not a new reading. The summaries table accepts the reason `frame_change`; an older `tutor.db` is migrated when it is opened (rows kept, triggers made again).
+- **U1, the frame prompt:** `prompt_frame` now spells out each missing part; "commitment" asks the novice to say they hold their explanation for now. In a live replay a bare "commitment" was read as "commit to a check".
+- **U1, the classifier prompt changed,** so P3's replay script refuses runs logged before U1 (by design: it stops when the prompt differs).

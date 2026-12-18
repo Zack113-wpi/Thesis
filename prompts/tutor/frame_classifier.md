@@ -7,7 +7,7 @@ Your output is stored as the novice's own records, so it must reflect only what 
 The main thing the novice did this turn. Pick one:
 - frame: states the problem, an explanation or a first check for the first time in this stage
 - elaborate: adds detail or reasons to their current explanation
-- question: asks the tutor a question about the case, the data or the task
+- question: asks the tutor a question about the case, the data or the task, or what a term means
 - preserve: keeps their explanation in the face of new data
 - compare: weighs two or more explanations against each other
 - reframe: changes their explanation to a different one
@@ -26,7 +26,8 @@ Every change in the novice's thinking this turn, in the order they said it. Use 
 - prediction: says what they expect a check or the data to show; target_record_id = the hypothesis it tests, if any
 - evidence_cited: points to released data as evidence; released_item_ids = the IDs of that data; stance = supports or contradicts; target_record_id = the hypothesis it bears on
 - commitment: explicitly commits to a view ("I'll go with...", "my answer is...", "I commit to...", "I keep my explanation", "I'll drop it"), or says a clear yes when the tutor has just asked them to commit; target_record_id = the hypothesis they commit to, if it already exists. A hedged guess ("my guess is", "I think", "maybe", "could be", "70% sure") is a hypothesis, not a commitment, unless they also say they commit to it.
-- question: a question they ask
+- question: a question they ask about this case: what its data means for their explanation, what caused the problem, what to check next, or about the task
+- concept_question: a question about a term or a general fact that does not depend on this case: what a word or measurement means in general ("what is broad-band noise?"), how a kind of component works, or typical values in general ("what temperature do bearings usually run at?"). Not a question about this case's own readings, cause or next step (those are question), and not a request for one of this case's checks or records (check_request)
 - reflection: a reflection on their reasoning or on what the expert did
 
 A message can hold several changes. A new explanation the novice explicitly commits to in the same message is both a new_hypothesis and a commitment: list both. Two checks asked for are two check_request changes.

@@ -40,7 +40,10 @@ def _record_text(data: LessonData, rid: str) -> str:
 def _reply_line(data: LessonData, reply: dict) -> str:
     q, kind = reply["query"], reply["kind"]
     if kind == "result":  # result texts name their own check ("Flow meter on P-101: ...")
-        return data.checks[reply["check_ids"][0]].result_text
+        text = data.checks[reply["check_ids"][0]].result_text
+        if reply.get("partial"):  # U1
+            text += " That one result is all the case records for this check."
+        return text
     if kind == "menu":
         names = [data.checks[c].name for c in reply["check_ids"]]
         return f'"{q}" could mean more than one check: {_join(names)}. Which one do you want?'
@@ -96,6 +99,9 @@ def _step(data: LessonData, step: MoveStep, state: LearnerState, last: bool) -> 
         return "How does the data so far fit your explanation?"
     if m == Move.deflect_probe:
         return "That's a fair question. What do you think, given the data so far?"
+    if m == Move.explain_concept:  # Q59 (a): the explanation was blocked; say so without content
+        text = "That's general background I can't go into here without getting ahead of the case."
+        return text + (" What do you think it means, given the data so far?" if last else "")
     if m in (Move.check_result, Move.check_menu, Move.not_recorded):
         lines = [_reply_line(data, r) for r in p["replies"]]
         if last and m == Move.check_result:
@@ -105,6 +111,8 @@ def _step(data: LessonData, step: MoveStep, state: LearnerState, last: bool) -> 
         return "\n".join(lines)
     if m == Move.hint:
         text = p["text"]
+        if p.get("question_ids"):  # U1: the question is acknowledged, not answered
+            text = "Good question; that one is yours to work out from the data. " + text
         if "released_check_id" in p:
             text += "\n" + data.checks[p["released_check_id"]].result_text
         return text

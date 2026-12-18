@@ -60,6 +60,7 @@ tutor run --lesson pump_low_flow_mock --learner demo1 --allow-unreviewed --captu
 
 - Type one message per line as the novice. `/quit` stops.
 - `--allow-unreviewed` is needed because the mock lesson hasn't been approved.
+- What to expect: you commit to an explanation before any check result comes back. The tutor turns questions about the case back to you, but explains a term or a general fact ("what is broad-band noise?") from general knowledge, labelled as such. A check that holds only part of what you asked (one reading when you asked for a trend) gives what it has and says the rest is not recorded.
 
 Then look at what happened:
 

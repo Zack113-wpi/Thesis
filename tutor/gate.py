@@ -3,7 +3,8 @@
 Always in the context:
 - the chosen moves and their parameters;
 - the released items and check results so far, numbered, with source, confidence and status;
-- the memory view: summary, current frame, open items, last raw turns;
+- the memory view: current frame, summary, open items, last raw turns (U1: the current frame first,
+  since the summary may be a few turns older);
 - the hint text for the current level (1-3).
 
 Only for a `reveal`: that stage's held-back records, the expert's check sequence next to the
@@ -104,11 +105,27 @@ def _released_line(d: LessonData, rid: str) -> str:
     return _record(d.records[rid])
 
 
+# U1: each missing part spelled out; a bare "commitment" was read as "commit to a check" in a live replay.
+_FRAME_PARTS = {
+    "problem": "what they see as the problem",
+    "explanation": "their explanation of what is causing it",
+    "first_check": "what they would check first",
+    "commitment": ("their commitment: ask them to say they hold their explanation for now (it can change "
+                   "later), not which check they would do"),
+}
+
+
 def _reply(d: LessonData, reply: dict) -> str:
     q = reply["query"]
     kind = reply["kind"]
     if kind == "result":
-        return f'"{q}" → {_check(d, d.checks[reply["check_ids"][0]])}'
+        line = f'"{q}" → {_check(d, d.checks[reply["check_ids"][0]])}'
+        if reply.get("partial"):  # U1: they may have asked for more than this one result (a trend)
+            line += (" They may have asked for more than this one result (for example how it changed over time). "
+                     "Give it as written. If part of what they asked is in neither this result nor 'Released so "
+                     "far', say in a few words that that part is not recorded in this case, naming it from their "
+                     "request. Do not suggest the rest stayed the same.")
+        return line
     if kind == "menu":
         names = "; ".join(d.checks[c].name for c in reply["check_ids"])
         return f'"{q}" matches several checks: {names}. Ask which one they mean.'
@@ -172,7 +189,8 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
         body = "\n".join(lines)
         shown = [r.record_id for r in recs]
     elif m == Move.prompt_frame:
-        body = "Ask the novice for what is missing from their frame: " + ", ".join(p["missing"]) + "."
+        wanted = [_FRAME_PARTS.get(x, x) for x in p["missing"]]
+        body = "Ask the novice for what is missing from their frame: " + "; ".join(wanted) + "."
     elif m == Move.prompt_commit:
         held = p["held_requests"]
         body = "Ask the novice to commit to a view first: what the problem is and their explanation."
@@ -185,6 +203,15 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
         if state.support.open_probes:  # Q40 3: the independent tier
             body = ("Ask one short, open question about their own plan or reasoning. Do not point at any item, "
                     "check or part of the system, and do not ask them to justify a check.")
+    elif m == Move.explain_concept:  # Q59 (a)
+        qs = [r.content for r in records if r.record_id in p["question_ids"]]
+        body = ("Answer the novice's question in one to three sentences, from general engineering knowledge, and "
+                "say it is general background, not something from this case (for example, \"In general, ...\"). "
+                "Explain the term or state the general fact only: do not name possible causes of this case's "
+                "problem, do not say what this case's data means or points to, and do not suggest a check. If you "
+                "cannot answer without doing one of those, say it is something to work out from the case's data.")
+        if qs:
+            body += " Their question: " + " / ".join(f'"{q}"' for q in qs)
     elif m == Move.deflect_probe:
         qs = [r.content for r in records if r.record_id in p["question_ids"]]
         body = "Turn the novice's question back to them with a probe; do not answer it."
@@ -198,6 +225,11 @@ def _move(d: LessonData, step: MoveStep, state: LearnerState, records: list[Novi
             body = f"Give this hint now, after their commitment (hint level {p['level']}): {p['text']}"
         if "released_check_id" in p:
             body += f"\nRelease this check result with the hint:\n- {_check(d, d.checks[p['released_check_id']])}"
+        qs = [r.content for r in records if r.record_id in p.get("question_ids", [])]
+        if qs:  # U1: a question about the case asked this turn is acknowledged, not answered
+            body = ("First acknowledge their question in a few words without answering it (it is theirs to work "
+                    "out from the data); then the hint. Their question: " + " / ".join(f'"{q}"' for q in qs)
+                    + "\n" + body)
     elif m == Move.survival_prompt:
         body = f"Ask the survival question: {p['survival_question']}"
         if p.get("answered") and not p.get("committed"):
@@ -329,7 +361,9 @@ def build_context(decision: Decision, state: LearnerState, data: LessonData, ope
     parts += ["## Released so far", "\n".join(lines) if lines else "(nothing yet)"]
     shown += [rid for rid in released if rid in data.records]
 
-    parts += ["## Memory", f"Summary: {summary}", "Current frame:", memory.current_frame(records),
+    # U1: the current frame is up to date; the summary may be a few turns old, so it comes second.
+    summary_line = f"Summary (may be older; where it differs from the current frame, the current frame is right): {summary}"
+    parts += ["## Memory", "Current frame (up to date):", memory.current_frame(records), summary_line,
               "Open items:", memory.open_items(open_items),
               "Last turns:", memory.raw_turns(turns, raw_turns_in_memory)]
 

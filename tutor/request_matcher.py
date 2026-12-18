@@ -7,12 +7,18 @@ every stage. The agent sees each candidate's ID, name and aliases, never a resul
 the novice gets an outcome only at the close. It returns the IDs of the candidates and outcomes that
 give what the novice asked for, most likely first, or none.
 
+U1 (2026-12-18): it also says whether the first ID gives only part of what was asked (`partial`), for
+example one reading where the novice asked how it changed over time; the reply then says the rest is
+not recorded, so a repeated reading is not taken to mean "it stayed the same".
+
 Code checks that every ID is one of the candidates or outcomes and that none repeats (one retry).
 The handler turns the IDs into the reply (result, menu, "not available at this point" or "not
 recorded"). If the call fails twice, the handler falls back to the embedding threshold.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict
 
@@ -26,7 +32,14 @@ class RequestMatchOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     check_ids: list[str]
+    partial: bool = False  # U1: the first ID gives only part of what was asked (scripts may leave it out)
     reason: str
+
+
+@dataclass(frozen=True)
+class MatchChoice:
+    check_ids: list[str]
+    partial: bool  # the first ID gives only part of what was asked (never with an empty list)
 
 
 NO_OUTCOMES = "(none)"
@@ -46,9 +59,9 @@ class RequestMatcher:
         self.llm = llm
 
     def choose(self, query: str, message: str, candidates: list[RequestableCheck],
-               context: dict | None = None, outcomes: dict[str, str] | None = None) -> list[str] | None:
+               context: dict | None = None, outcomes: dict[str, str] | None = None) -> MatchChoice | None:
         """The IDs of the candidates and outcomes (record ID → text) the request asks for, most likely
-        first ([] for none), or None if the call failed twice."""
+        first ([] for none), and whether the first gives only part of it; None if the call failed twice."""
         outcomes = outcomes or {}
         ids = [c.check_id for c in candidates] + list(outcomes)
 
@@ -68,4 +81,7 @@ class RequestMatcher:
                                 "outcomes": "\n".join(outcome_line(r, t) for r, t in outcomes.items())
                                 or NO_OUTCOMES},
                                context={**(context or {}), "candidates": ids}, check=check)
-        return None if result.value is None else list(result.value.check_ids)
+        if result.value is None:
+            return None
+        ids = list(result.value.check_ids)
+        return MatchChoice(ids, bool(ids) and result.value.partial)

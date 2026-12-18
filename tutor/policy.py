@@ -15,14 +15,21 @@
 | P10 | phase reflect | `reflect_prompt` | — |
 | P11 | phase frame, not committed | `prompt_frame` (asks for what is missing) | no hints before commit (Q15) |
 | P12 | phase frame, committed | `probe` (first check; open in the independent tier, Q40) | phase → investigate |
-| P13 | ask_help or ask_answer, committed, phase investigate | `hint`, level + 1 | level 3 releases the trigger check → phase survival |
+| P13 | ask_help or ask_answer, committed, phase investigate | `hint`, level + 1 (U1: acknowledges a question about the case asked this turn, without answering it) | level 3 releases the trigger check → phase survival; a question acknowledged opens as deflected |
 | P14 | phase investigate, unproductive count ≥ probes_before_hint | `hint`, level + 1 | as P13 |
 | P15 | phase investigate, trigger not seen, level < 3, investigate turns since the last hint (or since the stage began) ≥ turns_before_ladder | `hint`, level + 1 | as P13 (Q22: repeats every turns_before_ladder turns) |
-| P16 | move question | `deflect_probe` | deflected question opens |
+| P16 | move question, unless every question this turn is a concept question (Q59 a) | `deflect_probe` | deflected question opens |
 | P17 | otherwise | `probe` (level 0) | — |
+
+Concept questions (Q59 a, decided 2026-12-18; U1): in coach mode, a turn with a `concept_question`
+change (what a term means, or a general fact that doesn't depend on the case) gets an `explain_concept`
+move first, whatever row matched (P00-P02 aside). The responder gives short general background,
+labelled as such, without causes, interpretation of the case's data or checks, and the leak check
+reads it like any reply. The row logged is the one that matched; the move list shows the explanation.
 
 Assessment and modeling modes (T4) run the same table, first match wins, with mode-specific
 actions; the rule ID logged is the row whose condition matched. See `_assess` and `_model`.
+Assessment mode explains nothing; modeling mode answers a concept question from what was shown.
 
 Fading (T7, Q40): a stage that starts above level 0 gives its starting hint once, with the move that
 takes the frame phase to investigate (P05 or P12) — after the commit, as Q15 requires. With
@@ -125,7 +132,10 @@ def _with_starting_hint(p: PolicyInput, d: Decision) -> Decision:
 
 def _reply_param(req: Request) -> dict:
     r = req.reply
-    return {"request_id": req.record_id, "query": req.query, "kind": r.kind.value, "check_ids": list(r.check_ids)}
+    param = {"request_id": req.record_id, "query": req.query, "kind": r.kind.value, "check_ids": list(r.check_ids)}
+    if r.partial:  # U1: the result gives only part of what was asked
+        param["partial"] = True
+    return param
 
 
 def _reply_moves(requests: list[Request]) -> list[MoveStep]:
@@ -159,18 +169,21 @@ def _hint(p: PolicyInput, rule: Rule) -> Decision:
     stage = p.lesson.stages[s.stage_index]
     level = min(s.hint_level[s.stage_id] + 1, HINT_MAX_BEFORE_REVEAL)
     params = {"level": level, "text": stage.hint_ladder.text(level)}
+    asked = p.facts.question_ids  # U1: a question about the case is acknowledged, not dropped
+    if asked:
+        params["question_ids"] = list(asked)
     if level < HINT_MAX_BEFORE_REVEAL:
         data = _data_check(p) if level == 1 and s.support.data_hints else None  # Q40 2
         if data is not None:
             params["released_check_id"] = data
         return Decision(rule, [MoveStep(Move.hint, params)], new_hint_level=level, reset_unproductive=True,
-                        hint_check_id=data)
+                        hint_check_id=data, deflect_question_ids=list(asked))
     trigger = next(c for c in stage.requestable_checks if c.is_trigger)
     params["released_check_id"] = trigger.check_id
     return Decision(rule, [MoveStep(Move.hint, params),
                            MoveStep(Move.survival_prompt, {"survival_question": stage.rubric.survival_question})],
                     new_hint_level=level, reset_unproductive=True, release_trigger_as_hint=True,
-                    trigger_seen=True, new_phase=Phase.survival)
+                    trigger_seen=True, new_phase=Phase.survival, deflect_question_ids=list(asked))
 
 
 def _missing_for_frame(p: PolicyInput) -> list[str]:
@@ -219,8 +232,16 @@ def _after_trigger(p: PolicyInput) -> Decision | None:
 
 def decide(p: PolicyInput) -> Decision:
     mode = p.state.mode
-    d = _assess(p) if mode == Mode.assessment else _model(p) if mode == Mode.model else _decide(p)
+    d = _assess(p) if mode == Mode.assessment else _model(p) if mode == Mode.model else _with_explanation(p, _decide(p))
     d.inputs = _inputs(p) | {"mode": mode.value}
+    return d
+
+
+def _with_explanation(p: PolicyInput, d: Decision) -> Decision:
+    """Q59 (a): a concept question gets general background first, with whatever the matched row does."""
+    ids = p.facts.concept_question_ids
+    if ids and d.rule not in (Rule.P00, Rule.P01, Rule.P02):
+        d.moves = [MoveStep(Move.explain_concept, {"question_ids": list(ids)}), *d.moves]
     return d
 
 
@@ -307,8 +328,9 @@ def _decide(p: PolicyInput) -> Decision:
         if since >= p.cfg.turns_before_ladder and not s.trigger_seen and level < HINT_MAX_BEFORE_REVEAL:
             return _hint(p, Rule.P15)
 
-    # P16 -- a question: turn it back with a probe.
-    if f.move_type == MoveType.question:
+    # P16 -- a question about the case: turn it back with a probe. A turn whose only questions are
+    # concept questions gets its explanation instead (Q59 a, `_with_explanation`) and goes on to P17.
+    if f.move_type == MoveType.question and (f.question_ids or not f.concept_question_ids):
         return Decision(Rule.P16, [MoveStep(Move.deflect_probe, {"question_ids": f.question_ids})],
                         deflect_question_ids=f.question_ids or ["none"])
 
@@ -450,8 +472,9 @@ def _model(p: PolicyInput) -> Decision:
         return Decision(Rule.P01, [MoveStep(Move.brief, {"stage_id": s.stage_id, "item_ids": items,
                                                          "walkthrough_steps": len(p.model_steps)})],
                         release_ids=items, new_phase=Phase.reveal)
-    question = f.move_type == MoveType.question or bool(f.question_ids)
-    asked = {"question": question, "question_ids": f.question_ids} if question else {}
+    asked_ids = f.question_ids + f.concept_question_ids  # Q59 (a): answered from what was shown, like any question
+    question = f.move_type == MoveType.question or bool(asked_ids)
+    asked = {"question": question, "question_ids": asked_ids} if question else {}
     step = next_step(list(p.model_steps), s.released_ids)
     if step is None:
         move, ids = _close(p, **asked)

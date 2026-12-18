@@ -274,7 +274,7 @@ CREATE TABLE IF NOT EXISTS summaries (
     version          INTEGER NOT NULL,
     turn             INTEGER NOT NULL,
     stage_id         TEXT NOT NULL,
-    reason           TEXT NOT NULL CHECK (reason IN ('every_n_turns', 'stage_change')),
+    reason           TEXT NOT NULL CHECK (reason IN ('every_n_turns', 'stage_change', 'frame_change')),
     text             TEXT NOT NULL,
     cited_record_ids TEXT NOT NULL,
     new_record_ids   TEXT NOT NULL,
@@ -361,7 +361,24 @@ CREATE TABLE IF NOT EXISTS sequencer_picks (
 class TutorStore:
     def __init__(self, conn: sqlite3.Connection):
         self.conn = conn
+        self._migrate_summary_reasons()
         self.conn.executescript(SCHEMA)
+
+    def _migrate_summary_reasons(self) -> None:
+        """U1: a database made before 2026-12-18 refuses the summary reason 'frame_change'. Its
+        summaries table is rebuilt with the new check, rows kept as they are (the append-only
+        triggers are dropped with the old table and made again by the schema)."""
+        row = self.conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'summaries'").fetchone()
+        if row is None or "frame_change" in row[0]:
+            return
+        with self.conn:
+            self.conn.execute("DROP TRIGGER IF EXISTS summaries_no_update")
+            self.conn.execute("DROP TRIGGER IF EXISTS summaries_no_delete")
+            self.conn.execute("ALTER TABLE summaries RENAME TO summaries_before_u1")
+        self.conn.executescript(SCHEMA)
+        with self.conn:
+            self.conn.execute("INSERT INTO summaries SELECT * FROM summaries_before_u1")
+            self.conn.execute("DROP TABLE summaries_before_u1")
 
     @classmethod
     def open(cls, path: str | Path) -> TutorStore:

@@ -48,6 +48,7 @@ class TutorConfig(BaseModel):
     raw_turns_in_memory: int = Field(ge=0)
     validation_retries: int = Field(ge=0)
     summarize_every_n_turns: int = Field(ge=1)
+    summarize_on_frame_change: bool = False  # U1
     summary_max_words: int = Field(ge=50)
     leak_threshold: float = Field(gt=0, le=1)
     leak_llm_judge: bool

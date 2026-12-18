@@ -61,6 +61,7 @@ class HandlerReply:
     matched_by: str  # exact | llm | embedding | none
     best_check_id: str  # for not_recorded: the closest check below the threshold, or "none"
     best_score: float
+    partial: bool = False  # U1: a result that gives only part of what was asked (request matcher)
 
 
 @dataclass(frozen=True)
@@ -158,10 +159,11 @@ class RequestHandler:
     def _llm_reply(self, query: str, message: str, scores: dict[str, float], stage_index: int,
                    ranked_now: list[tuple[str, float]], context: dict | None) -> HandlerReply | None:
         top = self._ranked(scores, self.entries)[: self.cfg.request_matcher_candidates]
-        chosen = self.matcher.choose(query, message, [self.check(cid) for cid, _ in top], context,
+        choice = self.matcher.choose(query, message, [self.check(cid) for cid, _ in top], context,
                                      outcomes=self.outcomes)
-        if chosen is None:  # failed twice: the embedding rule decides
+        if choice is None:  # failed twice: the embedding rule decides
             return None
+        chosen = choice.check_ids
         if not chosen:
             best_id, best = ranked_now[0] if ranked_now else ("none", 0.0)
             return HandlerReply(ReplyKind.not_recorded, (), (), "llm", best_id, best)
@@ -173,7 +175,8 @@ class RequestHandler:
         first = chosen[0]
         available = not self.is_outcome(first) and self.stage_of(first) <= stage_index
         kind = ReplyKind.result if available else ReplyKind.not_available  # Q43: an outcome waits for the close
-        return HandlerReply(kind, (first,), (round(scores[first], 4),), "llm", first, scores[first])
+        return HandlerReply(kind, (first,), (round(scores[first], 4),), "llm", first, scores[first],
+                            partial=choice.partial and kind == ReplyKind.result)
 
     def _embedding_reply(self, ranked: list[tuple[str, float]], kind: ReplyKind) -> HandlerReply | None:
         if not ranked or ranked[0][1] < self.cfg.request_match_threshold:

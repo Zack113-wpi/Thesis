@@ -87,7 +87,8 @@ def data(lesson, reader):
 
 @pytest.fixture(scope="module")
 def cfg():
-    return load_tutor_config()
+    # These tests script the summarizer for the every-N-turns path; U1's frame-change trigger has its own test.
+    return load_tutor_config().model_copy(update={"summarize_on_frame_change": False})
 
 
 @pytest.fixture(scope="module")
@@ -561,8 +562,8 @@ def test_a_summary_citing_an_unknown_id_is_retried(start, store):
     assert "N99" in rows[0]["error"]
     v = store.summaries(sess.session_id)[0]
     assert (v["turn"], v["reason"], json.loads(v["cited_record_ids"])) == (4, "every_n_turns", ["N1", "N2"])
-    assert "Summary: The novice suspects misalignment [N1]" in r4.context.text
-    assert "Summary: The novice suspects misalignment [N1]" in user_message(
+    assert "Summary (may be older; where it differs from the current frame, the current frame is right): The novice suspects misalignment [N1]" in r4.context.text
+    assert "Summary (may be older; where it differs from the current frame, the current frame is right): The novice suspects misalignment [N1]" in user_message(
         {"messages": json.loads(calls(store, RESPONDER)[-1]["messages"])})
 
 
@@ -572,7 +573,7 @@ def test_an_unknown_id_in_the_cited_list_alone_is_caught(start, store):
     _, r4 = _four_turns(sess)
     assert r4.summary_version is None and store.summaries(sess.session_id) == []
     assert sess.agents.summarizer.current(sess.session_id) == NO_SUMMARY
-    assert "Summary: (no summary yet)" in r4.context.text
+    assert "Summary (may be older; where it differs from the current frame, the current frame is right): (no summary yet)" in r4.context.text
 
 
 def test_a_long_summary_is_rejected(start, store, cfg):
@@ -591,7 +592,7 @@ def test_a_failed_summary_keeps_the_previous_one_and_passes_its_records_on(start
     for msg in ("A.", "B.", "C."):
         sess.step(msg, out("elaborate", ch("new_hypothesis", f"Idea {msg}")))
     r8 = sess.step("D.", out("elaborate"))                         # turn 8: both attempts fail
-    assert r8.summary_version is None and "Summary: " + SUMMARY["summary"] in r8.context.text
+    assert r8.summary_version is None and "Summary (may be older; where it differs from the current frame, the current frame is right): " + SUMMARY["summary"] in r8.context.text
     for msg in ("E.", "F.", "G."):
         sess.step(msg, out("elaborate"))
     r12 = sess.step("H.", out("elaborate"))                        # turn 12: v2
@@ -623,6 +624,37 @@ def test_the_summarizer_runs_every_n_turns_and_on_a_stage_change(start, store, d
     drop_turn = next(e["turn"] for e in store.status_events(hyp) if e["status"] == "dropped")
     after = next(c for c, v in zip(calls(store, SUMMARIZER), store.summaries(sess.session_id)) if v["turn"] >= drop_turn)
     assert f"{hyp} → dropped at turn {drop_turn}" in user_message({"messages": json.loads(after["messages"])})
+
+
+def test_a_result_given_again_is_marked_for_the_summarizer(start, store):
+    """U1: asking for the same check again (how it changed over time) gives the same single result; the
+    summarizer is told so, and doesn't count it as a second reading."""
+    sess, _ = start(Fake())
+    frame_and_commit(sess)
+    sess.step("Bearing temperature?", out("request_check", request("bearing temperature")))
+    sess.step("And over the 3 hours?", out("request_check", request("bearing temperature")))
+    first, again = [r.record_id for r in store.records(sess.session_id) if r.record_type == "check_result"]
+    prompt = user_message({"messages": json.loads(calls(store, SUMMARIZER)[-1]["messages"])})
+    assert f"(the same result as {first}, given again: not a new reading)" in prompt
+    line = next(x for x in prompt.splitlines() if x.startswith(f"- {again} "))
+    assert "given again" in line
+    assert "given again" not in next(x for x in prompt.splitlines() if x.startswith(f"- {first} "))
+
+
+def test_a_frame_change_brings_the_summary_up_to_date(start, store, cfg):
+    """U1: with summarize_on_frame_change, a dropped hypothesis gets a summary that same turn, before the
+    reply, so the responder doesn't read the old frame from an older summary."""
+    fake = Fake({SUMMARIZER: [SUMMARY, {"summary": "The novice dropped the coupling idea [N1].",
+                                        "cited_record_ids": ["N1"]}]})
+    sess, _ = start(fake, cfg.model_copy(update={"summarize_on_frame_change": True}))
+    hid = frame_and_commit(sess)                                   # turn 1 states N1: a frame change
+    r = sess.step("Not the coupling.", out("elaborate", ch("drop_hypothesis", "Not the coupling.", target=hid)))
+    got = [(v["turn"], v["reason"]) for v in store.summaries(sess.session_id)]
+    assert got == [(1, "frame_change"), (3, "frame_change")]
+    assert r.summary_version == 2
+    assert "The novice dropped the coupling idea [N1]." in user_message(
+        {"messages": json.loads(calls(store, RESPONDER)[-1]["messages"])})
+    assert "(no active hypothesis)" in r.context.text
 
 
 # ---------------------------------------------------------------------------

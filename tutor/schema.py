@@ -8,6 +8,9 @@ Two additions approved as defaults on 2026-12-09:
 - Q9: a classifier change carries `stance` (supports | contradicts) for `evidence_cited`,
   and "n/a" for every other change type.
 - Q10: novice records store `released_item_ids`, the released data the novice relied on.
+
+Approved with Q59 (a) on 2026-12-18 (U1): the change type `concept_question` (a question about a term
+or a general fact, not about the case; stored as a `question` record) and the move `explain_concept`.
 """
 
 from __future__ import annotations
@@ -56,6 +59,7 @@ class ChangeType(StrEnum):
     evidence_cited = "evidence_cited"
     commitment = "commitment"
     question = "question"
+    concept_question = "concept_question"  # Q59 (a): a term or general fact, not about this case
     reflection = "reflection"
 
 
@@ -229,6 +233,7 @@ class Move(StrEnum):
     model_step = "model_step"  # modeling mode (T4)
     ack = "ack"  # assessment mode (T4)
     recap = "recap"  # T7 (Q36): the story so far, when a session starts at a later stage
+    explain_concept = "explain_concept"  # Q59 (a): general background for a concept question (coach mode)
 
 
 class Rule(StrEnum):

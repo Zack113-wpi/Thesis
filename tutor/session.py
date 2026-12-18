@@ -92,7 +92,8 @@ class Agents:
               embedder: Embedder | None) -> Agents:
         checker = LeakChecker(data, embedder, cfg.leak_threshold, judge_llm=llm if cfg.leak_llm_judge else None)
         return cls(Classifier(llm, checker),
-                   SessionSummarizer(llm, store, cfg.summary_max_words, cfg.summarize_every_n_turns),
+                   SessionSummarizer(llm, store, cfg.summary_max_words, cfg.summarize_every_n_turns,
+                                     cfg.summarize_on_frame_change),
                    Responder(llm, checker, use_judge=cfg.leak_llm_judge),
                    checker)
 
@@ -203,7 +204,7 @@ class TutorSession:
         summary_version = None
         summary = NO_SUMMARY
         if self.agents is not None:
-            reason = self.agents.summarizer.reason(facts.turn, decision.next_stage)
+            reason = self.agents.summarizer.reason(facts.turn, decision.next_stage, facts.frame_changed)
             if reason:
                 summary_version = self.agents.summarizer.update(sid, facts.turn, self.state.stage_id, reason)
             summary = self.agents.summarizer.current(sid)

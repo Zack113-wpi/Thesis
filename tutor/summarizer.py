@@ -6,6 +6,10 @@ plus the novice records added since and the status changes since (a drop changes
 record). It never receives expert records: novice records hold only the novice's words and the check
 results they were shown.
 
+U1 (2026-12-18): it also runs when the novice states, revises or drops a hypothesis
+(`summarize_on_frame_change`), and a check result given again is marked as the same result, so a
+repeated reading isn't summarized as a second one.
+
 Output `{summary, cited_record_ids}`. Code checks that every cited ID, in the list or inline as [N12],
 is one of this session's novice records, and that the summary isn't clearly over `summary_max_words`.
 One retry; if that fails too, the previous summary stays current and no version is written, so the
@@ -21,7 +25,7 @@ from pydantic import BaseModel, ConfigDict
 
 from core.llm import LLMClient
 from tutor.memory import NO_SUMMARY
-from tutor.schema import NoviceRecord
+from tutor.schema import NoviceRecord, NoviceRecordType
 from tutor.store import TutorStore
 
 AGENT = "tutor.session_summarizer"
@@ -36,12 +40,30 @@ class SessionSummaryOutput(BaseModel):
     cited_record_ids: list[str]
 
 
-def render_record(r: NoviceRecord) -> str:
+def render_record(r: NoviceRecord, again_of: str | None = None) -> str:
     rel = "; ".join(f"{x.type.value} {x.target_id}" for x in r.relations)
     used = f" [relied on: {', '.join(r.released_item_ids)}]" if r.released_item_ids else ""
     tail = f" {{{rel}}}" if rel else ""
+    again = f" (the same result as {again_of}, given again: not a new reading)" if again_of else ""
     return (f"- {r.record_id} · turn {r.turn} · stage {r.stage_id} · {r.record_type.value} · {r.status.value} · "
-            f"confidence: {r.confidence}: {r.content}{tail}{used}")
+            f"confidence: {r.confidence}: {r.content}{again}{tail}{used}")
+
+
+def repeats(records: list[NoviceRecord]) -> dict[str, str]:
+    """U1: check-result record ID → the earlier record that gave the same check. A check asked for again
+    (for example how it changed over time) gives the same single result; the summary must not read it as
+    a second reading."""
+    first: dict[tuple[str, ...], str] = {}
+    out = {}
+    for r in records:
+        if r.record_type != NoviceRecordType.check_result or not r.released_item_ids:
+            continue
+        key = tuple(r.released_item_ids)
+        if key in first:
+            out[r.record_id] = first[key]
+        else:
+            first[key] = r.record_id
+    return out
 
 
 def cited_ids(summary: str, listed: list[str]) -> list[str]:
@@ -50,16 +72,21 @@ def cited_ids(summary: str, listed: list[str]) -> list[str]:
 
 
 class SessionSummarizer:
-    def __init__(self, llm: LLMClient, store: TutorStore, max_words: int, every_n_turns: int):
+    def __init__(self, llm: LLMClient, store: TutorStore, max_words: int, every_n_turns: int,
+                 on_frame_change: bool = False):
         self.llm = llm
         self.store = store
         self.max_words = max_words
         self.every_n_turns = every_n_turns
+        self.on_frame_change = on_frame_change
 
-    def reason(self, turn: int, stage_changed: bool) -> str | None:
-        """Why a summary is due this turn, or None."""
+    def reason(self, turn: int, stage_changed: bool, frame_changed: bool = False) -> str | None:
+        """Why a summary is due this turn, or None. U1: also when the novice stated, revised or dropped
+        a hypothesis this turn (`summarize_on_frame_change`), so the reply doesn't read an old frame."""
         if stage_changed:
             return "stage_change"
+        if frame_changed and self.on_frame_change:
+            return "frame_change"
         if turn > 0 and turn % self.every_n_turns == 0:
             return "every_n_turns"
         return None
@@ -93,6 +120,7 @@ class SessionSummarizer:
                 problems.append(f"the summary has {words} words; keep it under about {self.max_words}")
             return problems
 
+        again = repeats(records)
         status_lines = [f"- {c['record_id']} → {c['status']} at turn {c['turn']} ({c['reason']})" for c in changes]
         result = self.llm.call(
             AGENT, SessionSummaryOutput,
@@ -100,7 +128,7 @@ class SessionSummarizer:
              "previous_version": previous["version"] if previous else 0,
              "previous_summary": previous["text"] if previous else "None yet: this is the first summary.",
              "stage_id": stage_id, "turn": turn,
-             "records": "\n".join(render_record(r) for r in new) or "- (none)",
+             "records": "\n".join(render_record(r, again.get(r.record_id)) for r in new) or "- (none)",
              "status_changes": "\n".join(status_lines) or "- (none)"},
             context={"session_id": session_id, "turn": turn, "stage_id": stage_id, "reason": reason},
             check=check)

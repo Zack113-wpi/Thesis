@@ -184,6 +184,55 @@ def test_a_session_passes_the_message_and_logs_the_match(lesson, cfg, reader):
 
 
 # ---------------------------------------------------------------------------
+# U1: a pick that gives only part of what was asked
+# ---------------------------------------------------------------------------
+
+TREND = "does the bearing temperature change over 3 hours"
+
+
+@pytest.mark.parametrize("ids, stage, partial, kind, expected", [
+    (("s1-spectrum",), 0, True, ReplyKind.result, True),
+    (("s1-spectrum",), 0, False, ReplyKind.result, False),
+    (("s2-throttle-test",), 0, True, ReplyKind.not_available, False),  # only a result is partial
+    (("s1-spectrum", "s1-listen"), 0, True, ReplyKind.menu, False),
+    ((), 0, True, ReplyKind.not_recorded, False),
+])
+def test_the_partial_flag_reaches_the_reply(lesson, cfg, conn, ids, stage, partial, kind, expected):
+    handler, _ = handler_with(lesson, cfg, conn, pick(*ids) | {"partial": partial})
+    r = handler.match(VIBRATION, stage, VIBRATION)
+    assert (r.kind, r.partial) == (kind, expected)
+
+
+def test_a_pick_without_the_flag_is_whole(lesson, cfg, conn):
+    handler, _ = handler_with(lesson, cfg, conn, pick("s1-spectrum"))
+    assert handler.match(VIBRATION, 0, VIBRATION).partial is False
+
+
+def test_the_live_schema_asks_for_the_flag(lesson, cfg, conn):
+    handler, fake = handler_with(lesson, cfg, conn, pick("s1-spectrum"))
+    handler.match(VIBRATION, 0, VIBRATION)
+    [call] = fake.calls_for(AGENT)
+    assert '"partial"' in json.dumps(call["response_format"])
+    assert "The partial rule: set partial to true only when the first ID's name is for one reading" in \
+        next(m for m in call["messages"] if m["role"] == "system")["content"]
+
+
+def test_a_session_says_the_rest_of_a_trend_is_not_recorded(lesson, cfg, reader):
+    store = TutorStore(connect(":memory:"))
+    fake = Fake({AGENT: [pick("s1-bearing-temperature") | {"partial": True}]})
+    llm = LLMClient(load_models_config(), CallLogger(store.conn), fake, retries=cfg.validation_retries)
+    sess, _ = TutorSession.start(store, lesson, reader, cfg, "L1", llm=llm,
+                                 embedder=StubEmbedder(lesson, {TREND: {"s1-bearing-temperature": 0.7}}),
+                                 leak_embedder=CachedEmbedder(HashingEmbedder(), store.conn))
+    frame_and_commit(sess)
+    r = sess.step(TREND + "?", out("request_check", request(TREND)))
+    assert r.moves == ["check_result"]
+    [reply] = r.decision.moves[0].params["replies"]
+    assert reply["partial"] is True
+    assert "Do not suggest the rest stayed the same." in r.context.text
+
+
+# ---------------------------------------------------------------------------
 # Q43: closing outcomes
 # ---------------------------------------------------------------------------
 

@@ -17,6 +17,7 @@ Two steps per turn:
 | evidence_cited | evidence_cited | `supports` or `contradicts` target, by its stance (Q9) |
 | commitment | commitment | `supports` target, if given |
 | question / reflection | question / reflection | — |
+| concept_question (Q59 a) | question | — |
 
 Targets must be hypotheses of this session; a relation to anything else is rejected and logged
 (the record itself is kept). Released IDs the novice has not been shown are dropped and logged.
@@ -71,8 +72,12 @@ _RECORD_TYPE = {
     ChangeType.evidence_cited: NoviceRecordType.evidence_cited,
     ChangeType.commitment: NoviceRecordType.commitment,
     ChangeType.question: NoviceRecordType.question,
+    ChangeType.concept_question: NoviceRecordType.question,
     ChangeType.reflection: NoviceRecordType.reflection,
 }
+
+# U1: changes after which the session summary is out of date (the summarizer runs this turn).
+_FRAME_CHANGES = {ChangeType.new_hypothesis, ChangeType.revise_hypothesis, ChangeType.drop_hypothesis}
 
 # Changes that make an investigate turn productive (spec: a new hypothesis, a revision or a check
 # request; a drop counts as a revision of the frame). Citing a released item not cited before also does.
@@ -188,6 +193,8 @@ class LearnerMerge:
             released = self._released_ids(ch.released_item_ids)
             newly_cited += [r for r in released if r not in s0.cited_ids and r not in newly_cited]
             productive |= ch.change_type in _PRODUCTIVE
+            if ch.change_type in _FRAME_CHANGES:
+                facts.frame_changed = True
             if ch.change_type == ChangeType.drop_hypothesis:
                 self._drop(ch.target_record_id, turn)
                 continue
@@ -234,10 +241,12 @@ class LearnerMerge:
                     self._set("survival_committed", True, "merge")
             elif ch.change_type == ChangeType.question:
                 facts.question_ids.append(rec.record_id)
+            elif ch.change_type == ChangeType.concept_question:
+                facts.concept_question_ids.append(rec.record_id)
             elif ch.change_type == ChangeType.reflection:
                 facts.reflection_ids.append(rec.record_id)
 
-        if output.move_type == MoveType.question and not facts.question_ids:
+        if output.move_type == MoveType.question and not facts.question_ids and not facts.concept_question_ids:
             self._log("question_without_record", NONE, "move_type question but no question change")
         self._append("cited_ids", newly_cited, "merge")
         if facts.committed_now:

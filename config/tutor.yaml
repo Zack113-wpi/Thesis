@@ -44,6 +44,9 @@ raw_turns_in_memory: 3
 validation_retries: 1
 # The session summarizer runs every N novice turns, and on a stage change.
 summarize_every_n_turns: 4
+# U1: also on a turn where the novice states, revises or drops a hypothesis, so the responder doesn't
+# read an out-of-date frame from the summary (one cheap-tier call each time).
+summarize_on_frame_change: true
 # "150 to 250 words": a summary clearly longer than this (by 20 %) is rejected and retried.
 summary_max_words: 250
 

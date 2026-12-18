@@ -36,13 +36,15 @@ class TurnFacts:
     move_type: MoveType | None = None
     new_record_ids: list[str] = field(default_factory=list)
     requests: list[Request] = field(default_factory=list)  # new check requests this turn
-    question_ids: list[str] = field(default_factory=list)
+    question_ids: list[str] = field(default_factory=list)  # questions about the case
+    concept_question_ids: list[str] = field(default_factory=list)  # Q59 (a): about a term or general fact
     reflection_ids: list[str] = field(default_factory=list)
     committed_now: bool = False  # a commitment in the frame phase
     productive: bool = False
     counted_as_unproductive: bool = False
     reflection_given: bool = False
     reframed_now: bool = False
+    frame_changed: bool = False  # U1: a hypothesis stated, revised or dropped this turn (a summary is due)
 
 
 @dataclass(frozen=True)
