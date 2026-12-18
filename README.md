@@ -204,6 +204,20 @@ python scripts/export_logs.py data/db/tutor.db exports/tutor
   - in `llm_calls`, the prompts and raw outputs, unless `--full` is given.
 - **Format:** UTF-8, and JSON columns stay JSON text.
 
+**To relabel a run's turns with another model tier,** replay its logged frame-classifier calls with the same inputs, then compare the labels and the turning-point outcomes (P3):
+
+```bash
+python scripts/classifier_replay.py run data/db/e2e/<run>/tutor.db data/db/experiments/replay.db --tier cheap
+```
+
+```bash
+python scripts/classifier_replay.py compare data/db/e2e/<run>/tutor.db data/db/experiments/replay.db reports/<folder>
+```
+
+- **`run`:** reads the run's database read-only and logs the replay's calls to the second database. Started again, it skips turns already replayed. It stops if the classifier prompt has changed since the run.
+- **`compare`:** writes `summary.md`, `turns.csv` and `sessions.csv`.
+- **Cost:** about $0.14 per 257 turns on the cheap tier, or $1.50 on the strong tier.
+
 **The tutor tables most used in analysis:**
 
 | Table | What it holds |

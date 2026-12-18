@@ -197,6 +197,32 @@ def test_json_object_mode_puts_the_schema_in_the_prompt(models, call_log, prompt
     assert "JSON Schema" in sent["messages"][0]["content"] and '"score"' in sent["messages"][0]["content"]
 
 
+def test_replay_sends_the_logged_messages_unchanged_and_logs_like_a_call(models, call_log, prompt_file):
+    """P3: logged messages go again to the agent's model; validation, the retry and the log are as in call."""
+    backend = FakeBackend({"test.judge": [{"verdict": "fine", "score": 3},
+                                          '{"verdict": "x"}', {"verdict": "ok", "score": 1}]})
+    client = client_for(models, call_log, backend)
+    client.call("test.judge", Answer, {"thing": "x"})
+    logged = json.loads(call_log.rows()[0]["messages"])
+    result = client.replay("test.judge", Answer, logged, context={"replay_of": 1})
+    assert result.ok and result.value.score == 1 and len(result.call_ids) == 2
+    assert backend.calls[1]["messages"] == logged and backend.calls[1]["response_format"]["type"] == "json_schema"
+    assert backend.calls[2]["messages"][-1]["role"] == "user" and "score" in backend.calls[2]["messages"][-1]["content"]
+    rows = call_log.rows()
+    assert [(r["status"], r["attempt"]) for r in rows[1:]] == [("invalid", 1), ("ok", 2)]
+    assert json.loads(rows[1]["context"]) == {"replay_of": 1} and rows[1]["prompt_sha"] == rows[0]["prompt_sha"]
+    assert json.loads(rows[0]["messages"]) == logged  # the replay did not change the caller's list
+
+
+def test_replay_of_a_json_object_call_does_not_repeat_the_schema(models, call_log, prompt_file):
+    backend = FakeBackend({"test.judge": [{"verdict": "fine", "score": 3}, {"verdict": "fine", "score": 4}]})
+    client = client_for(models, call_log, backend, "json_object")
+    client.call("test.judge", Answer, {"thing": "x"})
+    logged = json.loads(call_log.rows()[0]["messages"])
+    assert client.replay("test.judge", Answer, logged).ok
+    assert backend.calls[1]["messages"][0]["content"].count("JSON Schema") == 1
+
+
 def test_redact_handles_plain_masked_and_bearer_keys():
     assert redact("key sk-abcdef123456 used") == "key sk-[redacted] used"
     assert "XYZ" not in redact("Authorization: Bearer XYZ123456789")

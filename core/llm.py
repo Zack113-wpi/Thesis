@@ -164,19 +164,35 @@ class LLMClient:
         context: dict | None = None,
         check: Callable[[T], list[str]] | None = None,
     ) -> LLMResult[T]:
+        return self._run(agent, output_model, load_prompt(agent).render(variables), context, check)
+
+    def replay(
+        self,
+        agent: str,
+        output_model: type[T],
+        messages: list[dict],
+        context: dict | None = None,
+        check: Callable[[T], list[str]] | None = None,
+    ) -> LLMResult[T]:
+        """Send messages logged by an earlier call again, unchanged, to the model the agent resolves to
+        now (P3: the same classifier inputs on another tier). Validation, the retry and logging are the
+        same as in `call`."""
+        return self._run(agent, output_model, [dict(m) for m in messages], context, check)
+
+    def _run(self, agent, output_model, messages, context, check) -> LLMResult:
         cfg = self.models.resolve(agent)
         prompt = load_prompt(agent)
-        messages = prompt.render(variables)
         schema = strict_schema(output_model)
         if cfg.structured_mode == StructuredMode.json_schema:
             response_format = {"type": "json_schema",
                                "json_schema": {"name": output_model.__name__, "schema": schema, "strict": True}}
         else:
-            messages[0]["content"] += ("\n\nRespond with only a JSON object that matches this JSON Schema:\n"
-                                       + json.dumps(schema))
+            note = "\n\nRespond with only a JSON object that matches this JSON Schema:\n" + json.dumps(schema)
+            if not messages[0]["content"].endswith(note):  # a replayed json_object call has it already
+                messages[0]["content"] += note
             response_format = {"type": "json_object"}
 
-        result: LLMResult[T] = LLMResult(value=None)
+        result: LLMResult = LLMResult(value=None)
         for attempt in range(1, self.retries + 2):
             started = time.monotonic()
             try:

@@ -54,6 +54,7 @@ from tutor.schema import (
     Stance,
     Support,
     SurvivalResponse,
+    TPComparison,
     TPOutcome,
 )
 from tutor.store import TutorStore
@@ -79,6 +80,13 @@ _PRODUCTIVE = {ChangeType.new_hypothesis, ChangeType.revise_hypothesis, ChangeTy
                ChangeType.check_request}
 
 _PRE_REVEAL = {Phase.frame, Phase.investigate, Phase.survival}
+
+
+def counts_as_reframe(phase: Phase, tp: TPComparison) -> bool:
+    """Q8: a turn before the reveal whose frame matches frame_after or an acceptable alternative and
+    accounts for the trigger. Only the first such turn of a stage is recorded (see apply_changes)."""
+    return (phase in _PRE_REVEAL and tp.frame_match in (FrameMatch.frame_after, FrameMatch.alternative)
+            and tp.accounts_for_trigger == AccountsForTrigger.yes)
 
 
 def tp_outcome(reframe_turn: int | None, reframe_hint_level: int | None) -> TPOutcome:
@@ -248,9 +256,7 @@ class LearnerMerge:
             output.move_type == MoveType.reflect or bool(facts.reflection_ids))
 
         tp = output.tp_comparison
-        if (phase in _PRE_REVEAL and s0.stage_id not in s0.reframe_turn
-                and tp.frame_match in (FrameMatch.frame_after, FrameMatch.alternative)
-                and tp.accounts_for_trigger == AccountsForTrigger.yes):
+        if s0.stage_id not in s0.reframe_turn and counts_as_reframe(phase, tp):
             facts.reframed_now = True
             self._set_key("reframe_turn", s0.stage_id, turn, "merge")
             self._set_key("reframe_hint_level", s0.stage_id, s0.hint_level[s0.stage_id], "merge")

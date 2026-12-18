@@ -32,6 +32,7 @@ Progress:
 - Q50–Q56 decided 2026-12-17: Q50 (a), simulation only; Q51 (a), Q52 (a), Q53 (a), Q54 (a), Q55 (a) and Q56 (a), the recommendations. Code freeze 2027-02-28. Order: P1, P2, P3; then P4, P5; then P6; P7 after the freeze.
 - **P1 done 2026-12-17:** `README.md` (a run guide, with a quick-start path checked live) and `scripts/export_logs.py` (`core/export.py`: one CSV per table of a capture or tutor database; embeddings left out, and prompts and raw outputs only with `--full`). 598 offline tests, 6 of them new. Report: `reports/p1_2026-12-17.md`. Live cost $0.011.
 - **P2 done 2026-12-17:** the stage-start flag (Q55 a) in compile reports, `RecordView.input_kind`, `tutor lesson sheet`, and review sheets for the 8 unreviewed lessons in `reports/p2_review/`. 607 offline tests, 9 of them new. Report: `reports/p2_2026-12-17.md`. No live calls.
+- **P3 done 2026-12-18:** T8's 257 frame-classifier calls replayed on the cheap tier (`scripts/classifier_replay.py`, `tutor/classifier_replay.py`, `LLMClient.replay`). Outcomes the same in 18 of 20 sessions; the other 2 go from reached unprompted to missed, because the cheap tier is stricter about the acceptable alternative frames. A session set would cost about $0.15 instead of about $0.85. Q57 raised. 620 offline tests, 13 of them new. Report: `reports/p3_2026-12-18.md`. Live cost $0.136.
 Deadline: 2027-05-01.
 
 ---
@@ -1020,6 +1021,14 @@ Result: applied 2026-12-17. In the second set of sessions all 10 novices started
 - **Q55.** Q48 (c) and Q49 (b): (a) a reviewer flag for the Q49 pattern only, (b) Q49 (b)'s compiler rule now, (c) both. Recommendation: (a).
 - **Q56.** A code freeze: (a) 2027-02-28, (b) 2027-03-31. Recommendation: (a).
 
+**Q57 (raised at P3, 2026-12-18). The frame classifier's tier.** Replaying T8's 257 classifier calls on the cheap tier gave the same turning-point outcome in 18 of 20 sessions. In the other 2, a hedged operating-condition answer to the survival question counts as an acceptable alternative frame on the strong tier and as `other` on the cheap tier, so reached unprompted becomes missed. A session set would cost about $0.15 instead of about $0.85. See `reports/p3_2026-12-18.md` §6.
+
+- (a) Keep the strong tier: the outcome stays measured as at T5–T8.
+- (b) Move it to the cheap tier: cheaper sets, a stricter measure of alternative frames; earlier runs would be relabelled with the replay script to compare.
+- (c) First replay the same calls on the strong tier (≈ $1.50), to see how often it disagrees with itself, then decide.
+
+Recommendation: (a). The strong tier's agreement with itself (c) could also run in P6, as the instrument's test–retest reliability.
+
 ## 10. Smaller choices I made (say if you want any changed)
 
 - **IDs:** `R`/`I`/`G`/`Q` + number, global across cases. Novice records use `N` + number.
@@ -1372,3 +1381,6 @@ Added after T8 (post-T8 work items, decided 2026-12-17):
 - **P2, the stage-start flag (Q55 a):** a record released in the brief or at a stage start is flagged for the reviewer when it came from the same *answer* as a check the novice can only ask for later (a check of its own stage or a later one). Documents and transcripts don't count. The compiler adds it to the compile report (`tutor/review.py`, `stage_start_flags`). It is a flag, not an assignment rule.
 - **P2, `RecordView.input_kind`:** the retrieval view gives each record's input kind (document, transcript, answer or agent_proposal), read from the inputs table. No database schema changed.
 - **P2, `tutor lesson sheet <lesson>`:** a review sheet. It shows the structural checks, the stage-start and late-check flags, and the brief and each stage as the novice and the classifier meet them, with a checklist. It makes no LLM calls.
+- **P3, `LLMClient.replay`:** sends logged messages again, unchanged, to the model the agent's config names now; validation, the retry and logging are shared with `call`.
+- **P3, `learner_merge.counts_as_reframe`:** the Q8 reframe rule as a function, so the replay uses the session's own rule. The rule is unchanged.
+- **P3, `scripts/classifier_replay.py`:** `run` replays a run's frame-classifier calls on another tier into a separate database (the run's database is opened read-only, and the script stops if the prompt changed); `compare` writes the label agreement, the policy facts each label set gives, and the turning-point outcomes.
