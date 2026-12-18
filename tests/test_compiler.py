@@ -26,9 +26,10 @@ from capture.retrieval import (
     Status,
     TargetKind,
 )
+from capture.store import CaptureStore
 from core.config import REPO_ROOT
 from core.embeddings import HashingEmbedder
-from tests.case_fixture import c6_database
+from tests.case_fixture import c6_database, load_export
 from tests.fakes import FakeBackend
 from tests.tutor_fixture import build_capture_db
 from tutor.assignment import Assignment, NoTurningPoints, assign
@@ -249,6 +250,22 @@ def test_a_decision_before_the_trigger_cue_does_not_end_the_stages_checks():
     a = assign("c", _timeline(unknown, links))
     assert [(rid, a.placements[rid].kind) for rid in ("R3", "R5", "R7")] == [
         ("R3", "check"), ("R5", "held"), ("R7", "held")]
+
+
+def test_the_follow_up_cases_early_decision_keeps_the_trigger_check(tmp_path):
+    """Q58 (a) on the real case: P4's follow-up round on T8's run added R80 (no bearing change) before
+    the trigger cue R31. The stage keeps its later checks, the valve check (R47) among them."""
+    store = CaptureStore.open(tmp_path / "capture.db")
+    load_export(store, REPO_ROOT / "data/cases/pump_low_flow/p4_e2e/capture_export.json", HashingEmbedder())
+    store.conn.close()
+    with CaptureReader(tmp_path / "capture.db") as reader:
+        a = assign("pump-p101", reader.get_timeline("pump-p101"))
+    assert [c.record_ids for c in a.checks] == [["R14", "R15"], ["R78"], ["R79"], ["R28"], ["R18"], ["R54"], ["R47"]]
+    assert {rid: a.placements[rid].kind for rid in ("R24", "R77", "R80")} == {
+        "R24": "start", "R77": "held", "R80": "held"}
+    # The reviewed v3 (T8's two edits repeated: R18 held back, R24-R26 in the flow check) passes too.
+    with CaptureReader(tmp_path / "capture.db") as reader:
+        assert check_lesson(load_lesson(REPO_ROOT / "data/cases/pump_low_flow/p4_e2e/pump_p101_e2e.json"), reader) == []
 
 
 def test_a_grouped_check_takes_its_latest_members_stage():
