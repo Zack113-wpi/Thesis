@@ -19,6 +19,7 @@ from tutor.lesson import Lesson, ReleasedItem, load_lesson
 from tutor.review import (
     find_compile_report,
     late_check_flags,
+    local_compile_report,
     review_sheet,
     stage_start_flags,
 )
@@ -160,3 +161,12 @@ def test_find_compile_report():
     assert find_compile_report("pump_p101", REPO_ROOT / "reports") == "reports/t6_compile_pump_p101.md"
     assert find_compile_report("pump_p101_e2e", REPO_ROOT / "reports") == "reports/t8_compile_pump_p101_e2e.md"
     assert find_compile_report("pump_p101_handbuilt", REPO_ROOT / "reports") is None
+
+
+def test_a_compile_report_next_to_the_lesson_comes_first(tmp_path):
+    lesson = tmp_path / "pump_p101_e2e.json"
+    assert local_compile_report(lesson, 3) is None
+    (tmp_path / "compile_report.md").write_text("first compile")
+    assert local_compile_report(lesson, 3) == tmp_path / "compile_report.md"
+    (tmp_path / "compile_report_v3.md").write_text("after a follow-up")
+    assert local_compile_report(lesson, 3) == tmp_path / "compile_report_v3.md"

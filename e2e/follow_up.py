@@ -16,7 +16,10 @@ After a finished set of sessions:
               shows them.
 
 Then the finished set is kept (as `resume --new-sessions` does) and the review is cleared: the run stops
-for review, and `e2e resume` runs a new set of sessions on the new version. Each step is recorded in
+for review, and `e2e resume` runs a new set of sessions on the new version.
+
+`e2e follow-up --recompile` compiles the last round's lesson again, before any session ran on it (after a
+compiler change: Q58 a). The superseded lesson, compile report and diff move to `superseded_v<n>_<k>/`. Each step is recorded in
 run.json as it finishes, so a follow-up that stops part way carries on where it stopped.
 """
 
@@ -44,6 +47,7 @@ from e2e.pipeline import (
     FollowUpPhase,
     FollowUpQA,
     Run,
+    SupersededCompile,
     new_session_set,
     now_iso,
     shown,
@@ -223,6 +227,33 @@ def follow_up(run: Run, factories: Factories, log: Callable[[str], None] = print
         new_session_set(run)
     phase.finished = now_iso()
     run.save()
+    return phase
+
+
+def recompile(run: Run, factories: Factories, reason: str = "",
+              log: Callable[[str], None] = print) -> FollowUpPhase:
+    """Compile the last follow-up round's lesson again; refused once a session has run on it."""
+    s = run.state
+    if not s.follow_ups or not s.follow_ups[-1].finished:
+        raise E2EError("No finished follow-up round to recompile; run `e2e follow-up` first.")
+    if s.sims is not None:
+        raise E2EError("Sessions have run on the follow-up's lesson, so it can't be replaced; start a new "
+                       "follow-up round after this set instead.")
+    phase = s.follow_ups[-1]
+    if phase.compile is not None and not phase.compile.error:
+        version = phase.lesson_version_before + 1
+        folder = run.folder / f"superseded_v{version}_{len(phase.superseded) + 1}"
+        folder.mkdir()
+        shutil.copyfile(run.lesson_path, folder / run.lesson_path.name)
+        for name in (phase.compile_report, phase.lesson_diff):
+            if name and (run.folder / name).exists():
+                shutil.move(run.folder / name, folder / name)
+        phase.superseded.append(SupersededCompile(compile=phase.compile, folder=folder.name, reason=reason))
+        log(f"follow-up {phase.number}: v{version} as compiled before moved to {folder.name}/")
+    phase.compile = None
+    s.review = None
+    run.save()
+    _recompile(run, phase, factories, log)
     return phase
 
 

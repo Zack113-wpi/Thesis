@@ -321,6 +321,11 @@ def _follow_up_round(run: Run, lesson: Lesson, f: FollowUpPhase) -> list[str]:
                 f"report `{shown(run.folder / f.compile_report)}`; changes from v{f.lesson_version_before} "
                 f"(kept as `{shown(run.folder / f.previous_lesson)}`): `{shown(run.folder / f.lesson_diff)}`.")
         out += ["", text]
+    for old in f.superseded:
+        out += ["", f"An earlier compile of v{f.lesson_version_before + 1} ({old.compile.checks} checks, "
+                f"{old.compile.flags} flag(s)) was replaced before any session ran on it"
+                + (f" ({_escape(old.reason)})" if old.reason else "")
+                + f"; its lesson, compile report and diff are in `{shown(run.folder / old.folder)}`."]
     sets = session_sets(run)
     if c and not c.error and len(sets) > f.after_set:
         nxt = sets[f.after_set]

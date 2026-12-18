@@ -17,6 +17,11 @@ the case's first hypothesis, action, evidence or cue record.
 | `observation` after its stage's decision | held back in its stage |
 | anything else (`hypothesis`, `alternative`, `evidence`, `decision`, `action`, `cue`, `turning_point`, `resolution_criterion`, `problem_formulation`, `assumption`, a later `constraint`) | held back in its stage |
 
+A stage's decision is a decision of the stage at or after its turning point's trigger cue (Q58 a, P4);
+when the trigger is unknown, any decision of the stage. A decision before the trigger cue belongs to the
+investigation in the old frame (P4's follow-up round added "did not order a bearing change" there), so
+it doesn't end what the novice can ask for.
+
 A stage's trigger check is the check one of whose records is the turning point's trigger cue or is
 linked to it. When the turning point's trigger is unknown, the compiler's LLM proposes it (Q30).
 "Linked" means a relation either way.
@@ -126,7 +131,12 @@ def assign(case_id: str, timeline: list[RecordView]) -> Assignment:
     def stage_of(r: RecordView) -> int:
         return next((k for k, tp in enumerate(tps) if r.sequence <= tp.sequence), len(tps) - 1)
 
-    decisions = [r for r in timeline if r.item_type == ItemType.decision and not is_restatement(r)]
+    def ends_checks(d: RecordView) -> bool:
+        """Q58 (a): only a decision at or after its stage's trigger cue (any decision when it is unknown)."""
+        cue = records.get(tps[stage_of(d)].trigger)
+        return cue is None or d.sequence >= cue.sequence
+
+    decisions = [r for r in timeline if r.item_type == ItemType.decision and not is_restatement(r) and ends_checks(r)]
 
     def after_decision(r: RecordView) -> bool:
         return any(d.sequence < r.sequence and stage_of(d) == stage_of(r) for d in decisions)

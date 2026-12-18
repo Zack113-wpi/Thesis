@@ -169,3 +169,13 @@ def find_compile_report(lesson_id: str, reports_dir: str | Path = "reports") -> 
     """The newest committed compile report for the lesson (`reports/*compile_<lesson_id>.md`), if any."""
     found = sorted(Path(reports_dir).glob(f"*compile_{lesson_id}.md"))
     return f"{Path(reports_dir).name}/{found[-1].name}" if found else None
+
+
+def local_compile_report(lesson_path: str | Path, version: int) -> Path | None:
+    """A compile report next to the lesson file, as an end-to-end run folder keeps them (P4): the one for
+    this version (`compile_report_v<n>.md`), else `compile_report.md`."""
+    folder = Path(lesson_path).parent
+    for name in (f"compile_report_v{version}.md", "compile_report.md"):
+        if (folder / name).exists():
+            return folder / name
+    return None

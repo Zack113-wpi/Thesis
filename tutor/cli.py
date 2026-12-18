@@ -62,7 +62,7 @@ from tutor.gate import LessonData
 from tutor.lesson import Lesson, check_lesson, load_lesson, save_lesson
 from tutor.lesson_diff import diff_lessons
 from tutor.requests import NoRequestsError, export_requests, format_requests
-from tutor.review import find_compile_report, review_sheet
+from tutor.review import find_compile_report, local_compile_report, review_sheet
 from tutor.runtime import TutorApp, build_tutor
 from tutor.schema import Mode
 from tutor.sequencer import CourseError, Sequencer, format_pick, load_course, start_pick
@@ -183,8 +183,9 @@ def sheet(
     if not Path(db).exists():
         _fail(f"No capture database at {db}.")
     with CaptureReader(db) as reader:
+        local = local_compile_report(path, script.version)
         text = review_sheet(script, reader, _shown(path), _shown(Path(db)),
-                            find_compile_report(script.lesson_id, REPO_ROOT / "reports"))
+                            _shown(local) if local else find_compile_report(script.lesson_id, REPO_ROOT / "reports"))
     if out:
         out.write_text(text, encoding="utf-8")
         typer.echo(f"Wrote {out}.")

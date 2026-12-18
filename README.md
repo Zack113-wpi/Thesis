@@ -196,7 +196,7 @@ e2e resume <run folder>
 1. `run` captures the case (3 rounds with the synthetic expert), compiles it and stops for your review.
 2. After you review and approve the lesson, `resume` runs the sessions (each persona twice) and writes the combined report.
 3. `e2e resume <run folder> --new-sessions` runs a further set of sessions after you edit the lesson, keeping the earlier set.
-4. `e2e follow-up <run folder>` sends a finished set's "not recorded" requests back to the synthetic expert in one follow-up round, recompiles the lesson as the next version and stops for your review; `e2e resume <run folder>` then runs a new set on it (P4). The earlier lesson is kept in `lesson_v<n>/` with a diff (`lesson_diff_v<a>_v<b>.md`). The compiler starts from the case, so edits from your last review are not carried over: the diff shows them. A follow-up round costs about $0.30 up to the review.
+4. `e2e follow-up <run folder>` sends a finished set's "not recorded" requests back to the synthetic expert in one follow-up round, recompiles the lesson as the next version and stops for your review; `e2e resume <run folder>` then runs a new set on it (P4). The earlier lesson is kept in `lesson_v<n>/` with a diff (`lesson_diff_v<a>_v<b>.md`). The compiler starts from the case, so edits from your last review are not carried over: the diff shows them. `e2e follow-up <run folder> --recompile` compiles that lesson again, as long as no session has run on it. A follow-up round costs about $0.10 up to the review.
 5. `e2e report <run folder>` rewrites the report without any LLM calls.
 
 **Cost:** a run with one set of sessions costs about $1.00–1.30.

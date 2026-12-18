@@ -233,6 +233,24 @@ def test_an_observation_linked_to_a_later_stage_waits_for_that_stage():
     assert a.notes == ["stage 1: no check of the stage is the trigger cue R5 or linked to it"]
 
 
+def test_a_decision_before_the_trigger_cue_does_not_end_the_stages_checks():
+    # Q58 (a): P4's follow-up round added a decision (no bearing change) before the trigger cue.
+    spec = [("R1", T.situation, 1), ("R2", T.hypothesis, 2), ("R3", T.observation, 3), ("R4", T.decision, 4),
+            ("R5", T.observation, 5), ("R6", T.cue, 6), ("R7", T.observation, 7), ("R8", T.turning_point, 8, "R6"),
+            ("R9", T.decision, 9), ("R10", T.observation, 10)]
+    links = [("R7", RelationType.triggered, "R6")]
+    a = assign("c", _timeline(spec, links))
+    assert [(rid, a.placements[rid].kind) for rid in ("R3", "R5", "R7", "R10")] == [
+        ("R3", "check"), ("R5", "check"), ("R7", "check"), ("R10", "held")]
+    assert [c.record_ids for c in a.checks if c.is_trigger] == [["R7"]]
+    assert a.placements["R10"].reason == "observation after its stage's decision"
+    # With the trigger unknown, any decision of the stage ends its checks, as before.
+    unknown = [(*r[:3], "unknown") if r[0] == "R8" else r for r in spec]
+    a = assign("c", _timeline(unknown, links))
+    assert [(rid, a.placements[rid].kind) for rid in ("R3", "R5", "R7")] == [
+        ("R3", "check"), ("R5", "held"), ("R7", "held")]
+
+
 def test_a_grouped_check_takes_its_latest_members_stage():
     tl = _timeline(
         [("R1", T.hypothesis, 1), ("R2", T.action, 2), ("R3", T.observation, 3), ("R4", T.observation, 4),

@@ -122,6 +122,14 @@ class FollowUpQA(_Model):
     created: list[str] = []
 
 
+class SupersededCompile(_Model):
+    """A follow-up's recompile replaced before any session ran on it (`e2e follow-up --recompile`)."""
+
+    compile: CompilePhase
+    folder: str  # in the run folder: the superseded lesson, compile report and diff
+    reason: str = ""
+
+
 class FollowUpPhase(_Model):
     """P4: the novices' requests of one session set, back through capture into a recompiled lesson."""
 
@@ -149,6 +157,7 @@ class FollowUpPhase(_Model):
     compile: CompilePhase | None = None
     compile_report: str = ""
     lesson_diff: str = ""
+    superseded: list[SupersededCompile] = []
     finished: str = ""
 
 

@@ -193,3 +193,33 @@ def test_replies_drawing_on_follow_up_records_are_counted(finished):
 def test_group_keys_come_from_gap_fingerprints():
     assert group_key("novice_request:R14:whether-the-coupling-is-secure") == "whether-the-coupling-is-secure"
     assert group_key("novice_request::other-clues") == "other-clues"
+
+
+def test_recompile_replaces_the_follow_ups_lesson_until_a_session_runs_on_it(finished, monkeypatch):
+    run, factories, backend, capture, _ = finished
+    monkeypatch.setattr(e2e_cli, "factories", lambda: factories)
+    invoke = lambda *a: CliRunner().invoke(e2e_cli.app, [str(x) for x in a])
+    refused = invoke("follow-up", run.folder, "--recompile")
+    assert refused.exit_code == 1 and "No finished follow-up round to recompile" in refused.output
+
+    script_follow_up(backend, capture)
+    assert invoke("follow-up", run.folder, "--quiet").exit_code == 0
+    script_compile(backend)
+    result = invoke("follow-up", run.folder, "--recompile", "--reason", "Q58 (a)", "--quiet")
+    assert result.exit_code == 0, result.output
+    assert "v2 as compiled before moved to superseded_v2_1/" in result.output
+    assert "The run stops here for your review" in result.output
+    run = Run.load(run.folder)
+    [f] = run.state.follow_ups
+    [old] = f.superseded
+    assert (old.folder, old.reason) == ("superseded_v2_1", "Q58 (a)") and f.compile.first_call_id >= old.compile.last_call_id
+    assert sorted(p.name for p in (run.folder / "superseded_v2_1").iterdir()) == [
+        "compile_report_v2.md", "lesson_diff_v1_v2.md", "pump_p101_e2e.json"]
+    assert (run.folder / "compile_report_v2.md").exists() and load_lesson(run.lesson_path).version == 2
+    assert len(capture.calls_for(QW)) == 1  # the expert is not asked again
+    assert "was replaced before any session ran on it (Q58 (a)); its lesson, compile report and diff are in" \
+        in combined_report(run)
+
+    assert approve(run.folder).exit_code == 0 and invoke("resume", run.folder, "--quiet").exit_code == 0
+    late = invoke("follow-up", run.folder, "--recompile")
+    assert late.exit_code == 1 and "Sessions have run on the follow-up's lesson" in late.output
