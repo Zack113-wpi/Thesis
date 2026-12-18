@@ -1,0 +1,88 @@
+# What a complete capture of the aircraft 412 gear case contains, for scoring the harness (P5).
+#
+# Same format and scoring as data/cases/pump_low_flow/answer_key.yaml:
+# hidden: left out of first_pass.md. An item counts as recovered when a record of one of `types`
+#   scores at or above the recovery threshold against `key` (embedding similarity of record content
+#   and key), and, for `stated_confidence: true`, carries a confidence other than "unstated".
+# found_by: the gap rule expected to lead a question to it (for reading the report; not scored).
+# known: first-pass facts the expert may restate when asked.
+#
+# The item types per kind follow the pump case as it stands after C6 (cues may be recorded as
+# observations or evidence; the confidence item is a hypothesis with a stated confidence).
+
+scenario: gear_sensor_fault
+case_id: gear-412
+
+hidden:
+  - id: H1
+    kind: cue
+    types: [cue, observation, evidence]
+    key: The fault history showed the open circuit only while the gear was in transit after takeoff, never on the ground or in cruise
+    found_by: missing_cue
+
+  - id: H2
+    kind: cue
+    types: [cue, observation, evidence]
+    key: During the gear swing the downlock channel dropped to open circuit at about half travel, at the same point every time
+    found_by: missing_cue
+
+  - id: H3
+    kind: cue
+    types: [cue, observation, evidence]
+    key: The retraction actuator had been replaced three weeks earlier and the sensor harness unclipped from the side brace
+    found_by: missing_cue
+
+  - id: H4
+    kind: alternative
+    types: [alternative, hypothesis]
+    key: The PSEU itself might be faulty on that channel
+    found_by: untested_hypothesis
+
+  - id: H5
+    kind: alternative
+    types: [alternative]
+    key: Replace the complete downlock sensor harness instead of the two wires
+    found_by: no_alternatives
+
+  - id: H6
+    kind: turning_point
+    types: [turning_point]
+    key: Stopped treating it as a sensor fault and saw it as wiring losing contact when the gear leg moved
+    found_by: needs_confirmation
+
+  - id: H7
+    kind: constraint
+    types: [constraint]
+    key: No spare aircraft, so all work had to fit in the overnight window before the 06:10 first departure
+    found_by: missing_section
+
+  - id: H8
+    kind: resolution_criterion
+    types: [resolution_criterion]
+    key: Three clean gear swings and a harness wiggle test before release, then ten flight cycles with no gear messages
+    found_by: missing_section
+
+  - id: H9
+    kind: reflection
+    types: [reflection]
+    key: Look at when in the cycle the fault happens and at recent work nearby before swapping parts
+    found_by: missing_section
+
+  - id: H10
+    kind: confidence
+    types: [hypothesis]
+    key: Fairly sure, about 80 percent, that it was the right downlock proximity sensor
+    stated_confidence: true  # the matching record must carry a confidence other than "unstated"
+    found_by: unstated_confidence
+
+known:
+  - id: K1
+    first_pass: GEAR FAULT caution for about 20 seconds after takeoff on 9 November; message R MLG downlock sensor open circuit
+  - id: K2
+    first_pass: Sensor resistance and target gap within limits; left and right downlock sensors swapped and rigged
+  - id: K3
+    first_pass: On 10 November the same caution and message came back, still for the right main gear; the fault did not follow the sensor
+  - id: K4
+    first_pass: Gear swings on jacks; harness chafed at a side-brace clamp with a split cushion; two wires replaced and a new clamp fitted
+  - id: K5
+    first_pass: Times of the two cautions, the sensor swap, the gear swings, the repair and the release

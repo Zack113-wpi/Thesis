@@ -1,0 +1,184 @@
+# What the synthetic expert can say about the aircraft 412 gear case (P5, Q53 a).
+#
+# Same format and rules as data/cases/pump_low_flow/full_story.yaml: the harness answers each
+# question with the passage closest to it by embedding, or "I don't recall that." when nothing is
+# close enough. `asked_as` lines are generic interview questions the passage answers, written
+# with the scenario, not tuned to the question writer's output. Passages are given verbatim.
+#
+# reveals: answer-key items the passage contains (H = hidden from the first pass,
+# K = already in the first pass, so the passage restates it).
+
+scenario: gear_sensor_fault
+case_id: gear-412
+
+passages:
+  - id: fault_history
+    reveals: [H1]
+    asked_as:
+      - What did the fault history show?
+      - When in the flight did the fault appear?
+      - What did you notice about when the fault happened?
+    text: >-
+      Before the swap I pulled the PSEU fault history. Every open-circuit entry on that channel was
+      logged in the first fifteen seconds or so after the gear lever went up, while the gear was in
+      transit. There was nothing with the gear down and locked on the ground, and nothing in cruise
+      with the gear up. I noted it, but I still put it down to the sensor, because a failing sensor
+      can go open intermittently too.
+
+  - id: dropout
+    reveals: [H2]
+    asked_as:
+      - What did you see during the gear swing?
+      - What happened right before you changed your mind about the cause?
+      - What made you move on from the sensor once the swap didn't fix it?
+    text: >-
+      On the second gear swing I had the PSEU maintenance page up on the right downlock channel. As
+      the gear came up through about half travel, the channel flicked to open circuit for a fraction
+      of a second and then came back. It did the same on the next two swings, at the same point every
+      time. A sensor doesn't care where the leg is in its travel; a wire that is being bent or pulled
+      does.
+
+  - id: recent_work
+    reveals: [H3]
+    asked_as:
+      - Had any work been done on the gear recently?
+      - What maintenance history did the aircraft have?
+      - What did you notice right before you decided to inspect the harness?
+    text: >-
+      Once I saw where it dropped out, I went back through the tech log. The right main gear
+      retraction actuator had been replaced on 19 October, three weeks earlier, and the downlock
+      sensor harness had been unclipped from the side brace to get the actuator out. That is why I
+      went straight to the clamps on the side brace.
+
+  - id: reframe
+    reveals: [H6]
+    asked_as:
+      - When did your understanding of the problem change, and how?
+      - Is that how your thinking changed?
+      - What did you do differently once you saw it as a wiring problem?
+    text: >-
+      The gear swing was the point where I stopped treating it as a sensor fault. Up to then I had
+      been thinking about parts: the sensor, then maybe the PSEU. After that I saw it as wiring that
+      lost contact when the leg moved, somewhere along the side brace. So instead of swapping more
+      parts I went along the harness clamp by clamp, flexing it while someone watched the PSEU page.
+
+  - id: pseu
+    reveals: [H4]
+    asked_as:
+      - What other causes did you consider for the fault?
+      - Did you consider the PSEU?
+      - What did you rule out, and how?
+    text: >-
+      After the swap didn't fix it I also considered that the PSEU itself was at fault on that one
+      channel. I didn't change it, because its built-in test passed and the other sensor channels on
+      the same card had no faults logged.
+
+  - id: harness_fix
+    reveals: [H5]
+    asked_as:
+      - What other options did you consider instead of replacing the two wires?
+      - Why did you choose that repair over the alternatives?
+      - What would a permanent fix have been?
+    text: >-
+      The cleanest fix would have been a complete new harness for the right downlock sensor. It was a
+      five-day lead time from the supplier, and the aircraft would have sat on the ground all that
+      time. The wiring manual allows replacing individual damaged wires, and we could do the two wires
+      and the clamp that night, so that is what we did.
+
+  - id: overnight
+    reveals: [H7]
+    asked_as:
+      - What limits were you working under?
+      - Could you keep the aircraft on the ground?
+      - What constraints shaped what you could do?
+    text: >-
+      We had no spare aircraft at the station, and 412 flew the 06:10 first departure every morning.
+      Everything had to fit between the last arrival at about 22:30 and release by 05:40, so anything
+      that kept it on the ground longer than one night was out.
+
+  - id: done_when
+    reveals: [H8]
+    asked_as:
+      - How did you know the problem was solved?
+      - What did you need to see before you could release the aircraft?
+      - What was your criterion for calling it fixed?
+      - What did you need to see before you could close the job?
+    text: >-
+      Before release I wanted three clean gear swings with the PSEU page showing no dropout, plus a
+      wiggle test on the harness along the side brace with the gear down. To close the job I wanted
+      ten flight cycles with no gear messages. We had the ten by 14 November, so I closed it then.
+
+  - id: next_time
+    reveals: [H9]
+    asked_as:
+      - Looking back, what would you do differently next time?
+      - What did you learn from this case?
+      - What advice would you give someone facing the same problem?
+      - What would you do differently if the same message came in again?
+    text: >-
+      Next time I get an intermittent sensor message, I will look at when in the cycle it happens, and
+      at what work was done nearby, before I swap any parts. The fault history was telling me it was
+      only in transit from the first night. The swap cost us a day and another caution in front of a
+      crew.
+
+  - id: how_sure
+    reveals: [H10]
+    asked_as:
+      - How sure were you that it was the sensor?
+      - How confident were you in your first explanation?
+      - Why did you suspect the sensor first?
+      - What led you to swap the sensors?
+    text: >-
+      I was fairly sure it was the sensor, maybe 80 percent, because the fleet had replaced several of
+      that part this year. After the swap came back with the fault still on the right, I wasn't sure
+      of anything for a while.
+
+  # Restatements of the first pass (for measuring duplicates and re-asked questions).
+  - id: message_again
+    reveals: [K1]
+    asked_as:
+      - What did the crew report?
+      - What did the maintenance message say?
+    text: >-
+      The crew had a GEAR FAULT caution for about twenty seconds after takeoff on the first flight of
+      the day. The maintenance message was right main gear downlock sensor, open circuit.
+
+  - id: sensor_checks_again
+    reveals: [K2]
+    asked_as:
+      - What did the sensor checks show?
+      - What were the resistance and gap readings?
+    text: >-
+      I measured the right downlock sensor's resistance and checked its target gap. Both were inside
+      the limits. Then I swapped it with the left one and rigged both.
+
+  - id: swap_result_again
+    reveals: [K3]
+    asked_as:
+      - What happened after the sensor swap?
+      - Did the fault follow the sensor?
+    text: >-
+      The next morning the caution came back on the first departure, and the message was still for
+      the right main gear. It didn't follow the sensor.
+
+  - id: repair_again
+    reveals: [K4]
+    asked_as:
+      - What exactly did you find and repair?
+      - What did you replace?
+    text: >-
+      The harness was chafed at a clamp on the right side brace. The cushion had split and two wires
+      were worn through the insulation. We replaced those two wires from the disconnect bracket to the
+      sensor connector and fitted a new clamp with its cushion.
+
+  - id: timeline
+    reveals: [K5]
+    asked_as:
+      - When did each step happen?
+      - In what order did things happen?
+      - What time was the gear swing?
+    text: >-
+      The first caution was on the 06:10 departure on 9 November, and I did the sensor checks and the
+      swap that night. The caution came back on the 06:10 on 10 November. That night the aircraft went
+      on jacks at about 23:00, we saw the dropout at about 00:30, the repair was finished by 04:30, and
+      we released it at 05:40 on 11 November.
