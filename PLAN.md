@@ -32,7 +32,7 @@ Progress:
 - Q50–Q56 decided 2026-12-17: Q50 (a), simulation only; Q51 (a), Q52 (a), Q53 (a), Q54 (a), Q55 (a) and Q56 (a), the recommendations. Code freeze 2027-02-28. Order: P1, P2, P3; then P4, P5; then P6; P7 after the freeze.
 - **P1 done 2026-12-17:** `README.md` (a run guide, with a quick-start path checked live) and `scripts/export_logs.py` (`core/export.py`: one CSV per table of a capture or tutor database; embeddings left out, and prompts and raw outputs only with `--full`). 598 offline tests, 6 of them new. Report: `reports/p1_2026-12-17.md`. Live cost $0.011.
 - **P2 done 2026-12-17:** the stage-start flag (Q55 a) in compile reports, `RecordView.input_kind`, `tutor lesson sheet`, and review sheets for the 8 unreviewed lessons in `reports/p2_review/`. 607 offline tests, 9 of them new. Report: `reports/p2_2026-12-17.md`. No live calls.
-- **P3 done 2026-12-18:** T8's 257 frame-classifier calls replayed on the cheap tier (`scripts/classifier_replay.py`, `tutor/classifier_replay.py`, `LLMClient.replay`). Outcomes the same in 18 of 20 sessions; the other 2 go from reached unprompted to missed, because the cheap tier is stricter about the acceptable alternative frames. A session set would cost about $0.15 instead of about $0.85. Q57 raised. 620 offline tests, 13 of them new. Report: `reports/p3_2026-12-18.md`. Live cost $0.136.
+- **P3 done 2026-12-18:** T8's 257 frame-classifier calls replayed on the cheap tier (`scripts/classifier_replay.py`, `tutor/classifier_replay.py`, `LLMClient.replay`). Outcomes the same in 18 of 20 sessions; the other 2 go from reached unprompted to missed, because the cheap tier is stricter about the acceptable alternative frames. A session set would cost about $0.15 instead of about $0.85. Q57 raised and decided 2026-12-18: (a), the classifier stays on the strong tier. 620 offline tests, 13 of them new. Report: `reports/p3_2026-12-18.md`. Live cost $0.136.
 Deadline: 2027-05-01.
 
 ---
@@ -1021,7 +1021,7 @@ Result: applied 2026-12-17. In the second set of sessions all 10 novices started
 - **Q55.** Q48 (c) and Q49 (b): (a) a reviewer flag for the Q49 pattern only, (b) Q49 (b)'s compiler rule now, (c) both. Recommendation: (a).
 - **Q56.** A code freeze: (a) 2027-02-28, (b) 2027-03-31. Recommendation: (a).
 
-**Q57 (raised at P3, 2026-12-18). The frame classifier's tier.** Replaying T8's 257 classifier calls on the cheap tier gave the same turning-point outcome in 18 of 20 sessions. In the other 2, a hedged operating-condition answer to the survival question counts as an acceptable alternative frame on the strong tier and as `other` on the cheap tier, so reached unprompted becomes missed. A session set would cost about $0.15 instead of about $0.85. See `reports/p3_2026-12-18.md` §6.
+**Q57 (raised at P3, 2026-12-18). The frame classifier's tier.** Decided 2026-12-18: (a), keep the strong tier. Replaying T8's 257 classifier calls on the cheap tier gave the same turning-point outcome in 18 of 20 sessions. In the other 2, a hedged operating-condition answer to the survival question counts as an acceptable alternative frame on the strong tier and as `other` on the cheap tier, so reached unprompted becomes missed. A session set would cost about $0.15 instead of about $0.85. See `reports/p3_2026-12-18.md` §6.
 
 - (a) Keep the strong tier: the outcome stays measured as at T5–T8.
 - (b) Move it to the cheap tier: cheaper sets, a stricter measure of alternative frames; earlier runs would be relabelled with the replay script to compare.
