@@ -91,9 +91,8 @@ workbench
   | Case | Rebuild its database (once) | Start the workbench on it |
   | --- | --- | --- |
   | Pump P-101 (lesson v3, approved) | `capture restore-export data/cases/pump_low_flow/p4_e2e/capture_export.json --db data/db/pump.db` | `workbench --capture-db data/db/pump.db --tutor-db data/db/my_tutor.db --lessons-dir data/cases/pump_low_flow/p4_e2e` |
-  | Aircraft 412 gear fault (P5, lesson v1, not yet approved) | `capture restore-export data/cases/gear_sensor_fault/p5_e2e/capture_export.json --db data/db/gear.db` | `workbench --capture-db data/db/gear.db --tutor-db data/db/my_tutor.db --lessons-dir data/cases/gear_sensor_fault/p5_e2e` |
+  | Aircraft 412 gear fault (P5, lesson v1, approved) | `capture restore-export data/cases/gear_sensor_fault/p5_e2e/capture_export.json --db data/db/gear.db` | `workbench --capture-db data/db/gear.db --tutor-db data/db/my_tutor.db --lessons-dir data/cases/gear_sensor_fault/p5_e2e` |
 
-  The gear lesson isn't approved yet: read it on the **Lesson** page and press **Approve**, or turn on **Try before approving** on the **Tutor** page.
 - **Start again with a new system:** nothing about a case lives in the code. The cases, lessons and learners' history are all in the two databases and the lessons folder. Give new names and you start from nothing (the folder is made when the first lesson is compiled):
 
   ```bash
