@@ -147,6 +147,13 @@ def test_lesson_round_trips_with_the_spec_field_names(tmp_path):
     assert list(LESSON["stages"][0]["hint_ladder"]) == ["1", "2", "3"]
 
 
+def test_saving_a_lesson_makes_a_new_lessons_folder(tmp_path):
+    lesson = load_lesson(LESSON_FILE)
+    out = tmp_path / "new_system" / "lessons" / "pump_low_flow_mock.json"
+    save_lesson(lesson, out)
+    assert load_lesson(out) == lesson
+
+
 def test_lesson_file_must_be_named_after_its_lesson_id(tmp_path):
     other = tmp_path / "another_name.json"
     other.write_text(LESSON_FILE.read_text(encoding="utf-8"), encoding="utf-8")

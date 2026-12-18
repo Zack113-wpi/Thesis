@@ -85,21 +85,26 @@ workbench
 
 - It opens at http://localhost:8501 (if no browser opens, go there yourself). Stop it with Ctrl+C in the terminal.
 - It needs the `ui` extra, which `pip install -e ".[dev]"` includes. For the workbench alone: `pip install -e ".[ui]"`.
-- **Your own files:** the workbench starts with the databases and lessons folder in `config/`. To use others, give them when you start it, or change them under **Files** in the sidebar. For example, the p4 copy you made:
+- **Your own files:** the workbench starts with the databases and lessons folder in `config/`. To use others, give them when you start it, or change them under **Files** in the sidebar.
+- **Try a finished case:** two cases come with the repository as snapshots (a capture export and its lesson). Rebuild a case's database once (one embedding call, well under a cent), then start the workbench on it:
+
+  | Case | Rebuild its database (once) | Start the workbench on it |
+  | --- | --- | --- |
+  | Pump P-101 (lesson v3, approved) | `capture restore-export data/cases/pump_low_flow/p4_e2e/capture_export.json --db data/db/pump.db` | `workbench --capture-db data/db/pump.db --tutor-db data/db/my_tutor.db --lessons-dir data/cases/pump_low_flow/p4_e2e` |
+  | Aircraft 412 gear fault (P5, lesson v1, not yet approved) | `capture restore-export data/cases/gear_sensor_fault/p5_e2e/capture_export.json --db data/db/gear.db` | `workbench --capture-db data/db/gear.db --tutor-db data/db/my_tutor.db --lessons-dir data/cases/gear_sensor_fault/p5_e2e` |
+
+  The gear lesson isn't approved yet: read it on the **Lesson** page and press **Approve**, or turn on **Try before approving** on the **Tutor** page.
+- **Start again with a new system:** nothing about a case lives in the code. The cases, lessons and learners' history are all in the two databases and the lessons folder. Give new names and you start from nothing (the folder is made when the first lesson is compiled):
 
   ```bash
-  workbench --capture-db data/db/p4_capture.db --tutor-db data/db/my_tutor.db --lessons-dir data/cases/pump_low_flow/p4_e2e
+  workbench --capture-db data/db/new_system.db --tutor-db data/db/new_tutor.db --lessons-dir data/lessons/new_system
   ```
 
+  Deleting a `.db` file clears what it held. Keep the ones you may want back.
 - **Capture page:** pick a case or start a new one. **Add text or a document** takes pasted text or a file (.txt, .md, .pdf or .docx; only the text is kept, so a scanned PDF has nothing to give). **Questions for the expert** writes the next round of questions and has a box to answer each one. **Case** and **Gaps** show the timeline, summary and gaps; **Costs** shows what the case's calls cost.
 - **Lesson page:** compile a case into a lesson, then read its review sheet and its compile report (the flags and the sentences close to held-back records) and press **Approve**. Compiling over an existing lesson makes the next version and keeps the old file in `lesson_v<n>/`.
 - **Tutor page:** pick a lesson, a learner ID and a mode, and start a chat. **Reset chat** starts the lesson again in a new session; the old one stays in the tutor database. **Details** shows what the tutor decided each turn (the rule, the moves, how your message was read). Only approved lessons are listed unless **Try before approving** is on; a session on an unapproved lesson is marked as such in the tutor database.
-- **A case embedded with another model can't take new material:** adding to it is refused with a message. The pump case in the `p4_capture.db` you made with the test helper is one. Rebuild that database from the p4 snapshot with real embeddings (it costs well under a cent), then point the workbench at the new file:
-
-  ```bash
-  capture restore-export data/cases/pump_low_flow/p4_e2e/capture_export.json --db data/db/p4_real.db
-  ```
-
+- **A case embedded with another model can't take new material:** adding to it is refused with a message. The `p4_capture.db` you made earlier with the test helper is one; use the rebuilt `pump.db` above instead.
 - It listens on your computer only. Anyone who can open it can spend your API key.
 
 ## Capture: from an expert to a case

@@ -224,7 +224,9 @@ def load_lesson(path: str | Path) -> Lesson:
 
 def save_lesson(lesson: Lesson, path: str | Path) -> None:
     """Write the lesson as JSON. Fields left at their default (an empty `excluded` or
-    `more_source_record_ids`, added at T6) are omitted, so earlier lessons keep their shape."""
+    `more_source_record_ids`, added at T6) are omitted, so earlier lessons keep their shape. The folder
+    is made if it doesn't exist (a new lessons folder for a new system)."""
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(lesson.model_dump(mode="json", by_alias=True, exclude_defaults=True), indent=2,
                       ensure_ascii=False)
     Path(path).write_text(text + "\n", encoding="utf-8")

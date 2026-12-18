@@ -1,0 +1,363 @@
+{
+  "lesson_id": "gear_412_e2e",
+  "case_id": "gear-412",
+  "version": 1,
+  "reviewed": false,
+  "key_terms": [
+    "harness chafing",
+    "chafed",
+    "chafe",
+    "split cushion",
+    "insulation wear",
+    "insulation worn through",
+    "intermittent open circuit",
+    "wire replacement",
+    "replace damaged wires",
+    "clamp replacement",
+    "replace the clamp",
+    "cushioned clamp",
+    "cushion replacement",
+    "harness replacement",
+    "replace the harness",
+    "new harness"
+  ],
+  "brief": {
+    "released": [
+      {
+        "item_id": "b1",
+        "text": "A licensed aircraft maintenance engineer (B1) worked at a regional airline line station.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R1"
+      },
+      {
+        "item_id": "b2",
+        "text": "Aircraft 412 was one of the station's twin-engine regional jets.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R2"
+      },
+      {
+        "item_id": "b3",
+        "text": "Inductive proximity sensors detect the landing gear positions.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R3"
+      },
+      {
+        "item_id": "b4",
+        "text": "The proximity switch electronics unit (PSEU) reads the landing gear proximity sensors.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R4"
+      },
+      {
+        "item_id": "b5",
+        "text": "Each main gear downlock sensor is mounted on the side brace.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R5"
+      },
+      {
+        "item_id": "b6",
+        "text": "The downlock sensor signals the PSEU when the lock link is over centre.",
+        "source": "documented",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R6"
+      },
+      {
+        "item_id": "b7",
+        "text": "There was no spare aircraft at the station.",
+        "source": "expert_testimony",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R58"
+      },
+      {
+        "item_id": "b8",
+        "text": "Aircraft 412 flew the 06:10 first departure every morning.",
+        "source": "expert_testimony",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R59"
+      },
+      {
+        "item_id": "b9",
+        "text": "All pre-release checks had to fit between the last arrival at about 22:30 and release by 05:40.",
+        "source": "expert_testimony",
+        "confidence": "unstated",
+        "status": "active",
+        "source_record_id": "R60"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "stage_id": "s1",
+      "turning_point_record_id": "R25",
+      "released_at_start": [],
+      "requestable_checks": [
+        {
+          "check_id": "s1-initial-caution-timing",
+          "name": "Initial caution timing",
+          "aliases": [
+            "When did the crew first get the caution?",
+            "Timing of the first caution",
+            "When did the caution appear relative to takeoff?"
+          ],
+          "result_text": "Initial caution timing: The crew received a GEAR FAULT caution about 20 seconds after takeoff on the 06:10 first departure.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R8",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-caution-behavior",
+          "name": "Caution behavior",
+          "aliases": [
+            "What happened to the caution?",
+            "Did the caution stay on?",
+            "How did the caution behave after it appeared?"
+          ],
+          "result_text": "Caution behavior: The GEAR FAULT caution cleared by itself.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R9",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-gear-retraction",
+          "name": "Gear retraction",
+          "aliases": [
+            "Did the gear retract?",
+            "Gear-up operation",
+            "What happened when the gear was raised?"
+          ],
+          "result_text": "Gear retraction: The gear retracted.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R10",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-gear-extension",
+          "name": "Gear extension",
+          "aliases": [
+            "Did the gear extend?",
+            "Gear-down operation",
+            "What happened when the gear was lowered?"
+          ],
+          "result_text": "Gear extension: The gear later extended.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R11",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-initial-maintenance-message",
+          "name": "Initial maintenance message",
+          "aliases": [
+            "What maintenance message was recorded first?",
+            "Original maintenance readout",
+            "First maintenance diagnostic message"
+          ],
+          "result_text": "Initial maintenance message: The readout was “R MLG downlock sensor: open circuit”.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R12",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-right-downlock-sensor-resistance",
+          "name": "Right downlock sensor resistance",
+          "aliases": [
+            "Resistance of the right downlock sensor",
+            "Right downlock sensor ohm reading",
+            "What was the right downlock sensor's resistance?"
+          ],
+          "result_text": "Right downlock sensor resistance: The reading was within limits.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R15",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-right-downlock-target-gap",
+          "name": "Right downlock target gap",
+          "aliases": [
+            "Right sensor-to-target clearance",
+            "Gap at the right downlock sensor",
+            "How far was the right downlock sensor from its target?"
+          ],
+          "result_text": "Right downlock target gap: The gap was within limits.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R17",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-later-departure-cautions",
+          "name": "Later departure cautions",
+          "aliases": [
+            "What cautions appeared on the later 06:10 departure?",
+            "Caution indications on the later flight",
+            "What did the crew see on the subsequent departure?"
+          ],
+          "result_text": "Later departure cautions: The crew received a GEAR FAULT caution on the 06:10 departure.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R22",
+          "is_trigger": false
+        },
+        {
+          "check_id": "s1-post-swap-maintenance-message",
+          "name": "Post-swap maintenance message",
+          "aliases": [
+            "Maintenance readout after the sensor swap",
+            "What message was recorded after the sensors were switched?",
+            "Diagnostic message after exchanging the downlock sensors"
+          ],
+          "result_text": "Post-swap maintenance message: After the left and right downlock sensors were swapped, the readout was “R MLG downlock sensor: open circuit”.",
+          "source": "documented",
+          "confidence": "unstated",
+          "source_record_id": "R23",
+          "is_trigger": true
+        }
+      ],
+      "held_back_record_ids": [
+        "R40",
+        "R41",
+        "R42",
+        "R7",
+        "R13",
+        "R55",
+        "R56",
+        "R14",
+        "R16",
+        "R46",
+        "R18",
+        "R19",
+        "R20",
+        "R21",
+        "R24",
+        "R25",
+        "R51",
+        "R26",
+        "R35",
+        "R36",
+        "R37",
+        "R38",
+        "R39",
+        "R75",
+        "R27",
+        "R28",
+        "R29",
+        "R30",
+        "R31",
+        "R32",
+        "R43",
+        "R44",
+        "R68",
+        "R69",
+        "R70",
+        "R71",
+        "R72",
+        "R73",
+        "R61"
+      ],
+      "rubric": {
+        "frame_before": "I was fairly sure—maybe 80 percent—that the right downlock sensor was at fault.",
+        "trigger_record_id": "R24",
+        "frame_after": "Not the swapped sensor: the fault stayed on the right side, and the cause was unknown.",
+        "behavior_change": "We put the aircraft on jacks and did gear swings.",
+        "acceptable_alternative_frames": [
+          "Intermittent fault in the right-side sensor wiring",
+          "Poor connection at a right-side connector",
+          "Fault in the PSEU input for the right downlock sensor"
+        ],
+        "survival_question": "After seeing the Post-swap maintenance message, does your explanation still hold? What about that check makes you keep or revise it?"
+      },
+      "hint_ladder": {
+        "1": "Which single check would best confirm or rule out your explanation?",
+        "2": "What would you expect that check to show if you were right, and what would it mean for your explanation if it showed nothing wrong?",
+        "3": "Look at the Post-swap maintenance message."
+      }
+    }
+  ],
+  "closing": {
+    "outcome_ids": [
+      "R33",
+      "R34"
+    ],
+    "open_question_ids": [],
+    "reflection_ids": [
+      "R57",
+      "R47",
+      "R76"
+    ]
+  },
+  "excluded": [
+    {
+      "record_id": "R45",
+      "reason": "restates R7 (pair checker: Both say the fleet replaced several of the sensors this year; the new record identifies them as the downlock sensor part without adding another detail.)"
+    },
+    {
+      "record_id": "R48",
+      "reason": "restates R41 (pair checker: Both specify the wiggle test on the harness along the side brace with the gear down before release; the new record only rephrases it as something wanted.)"
+    },
+    {
+      "record_id": "R49",
+      "reason": "restates R43 (pair checker: Both state that by 14 November the team had ten flight cycles with no gear messages; the new record adds no detail.)"
+    },
+    {
+      "record_id": "R50",
+      "reason": "restates R44 (pair checker: Both records say the expert closed the job on 14 November.)"
+    },
+    {
+      "record_id": "R62",
+      "reason": "near-duplicate of R36"
+    },
+    {
+      "record_id": "R63",
+      "reason": "near-duplicate of R37"
+    },
+    {
+      "record_id": "R64",
+      "reason": "near-duplicate of R38"
+    },
+    {
+      "record_id": "R65",
+      "reason": "near-duplicate of R62"
+    },
+    {
+      "record_id": "R66",
+      "reason": "near-duplicate of R63"
+    },
+    {
+      "record_id": "R67",
+      "reason": "near-duplicate of R64"
+    },
+    {
+      "record_id": "R53",
+      "reason": "restates R8 (pair checker: Both describe the same roughly 20-second GEAR FAULT caution after takeoff on the first flight of the day; the new record adds no detail.)"
+    },
+    {
+      "record_id": "R54",
+      "reason": "restates R23 (pair checker: Both records report the right main gear downlock sensor open-circuit message; the new record adds no detail.)"
+    },
+    {
+      "record_id": "R74",
+      "reason": "near-duplicate of R7"
+    },
+    {
+      "record_id": "R52",
+      "reason": "near-duplicate of R35"
+    }
+  ]
+}
