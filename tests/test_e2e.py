@@ -237,7 +237,7 @@ def test_the_whole_script_stops_for_review_then_resumes_to_the_report(e2e, tmp_p
     assert state.report == str(report)
 
     text = report.read_text()
-    assert text.startswith("# T8 end-to-end run: pump_low_flow (") and "NOT REVIEWED" not in text.split("\n")[0]
+    assert text.startswith("# End-to-end run: pump_low_flow (") and "NOT REVIEWED" not in text.split("\n")[0]
     for heading in ("## Summary", "## 1. Capture", "### Recovery per round", "## 2. The lesson",
                     "### For the reviewer", "### Structural checks", "## 3. Simulated sessions", "### Totals",
                     "### Per persona", "## 4. Follow-up questions for the expert", "## 5. Cost per phase"):
