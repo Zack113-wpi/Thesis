@@ -127,7 +127,8 @@ class LearnerMerge:
             raise ValueError(f"stage range {start_stage}..{end_stage} is outside the lesson's stages 0..{last}")
         if end_stage == last:
             end_stage = None
-        session_id = store.add_session(learner_id, lesson.lesson_id, lesson.version, lesson.case_id, mode.value)
+        session_id = store.add_session(learner_id, lesson.lesson_id, lesson.version, lesson.case_id, mode.value,
+                                       lesson_reviewed=lesson.reviewed)
         first = lesson.stages[start_stage]
         state = LearnerState(
             session_id=session_id, learner_id=learner_id, lesson_id=lesson.lesson_id, mode=mode, turn=0,

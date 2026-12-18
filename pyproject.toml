@@ -17,15 +17,18 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+# U2: the workbench (Streamlit) and reading PDF and Word files
+ui = ["streamlit>=1.40", "pypdf>=4", "python-docx>=1.1"]
+dev = ["pytest>=8", "expertise-system[ui]"]
 
 [project.scripts]
 capture = "capture.cli:app"
 tutor = "tutor.cli:app"
 e2e = "e2e.cli:app"
+workbench = "workbench.cli:main"
 
 [tool.setuptools]
-packages = ["core", "capture", "tutor", "e2e"]
+packages = ["core", "capture", "tutor", "e2e", "workbench"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

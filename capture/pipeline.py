@@ -8,6 +8,10 @@
            (novice_request opens one gap per request group)
 - follow-up round: gap rules -> question writer on the novice_request gaps only
 
+ingest, answer and round first check that the case's records were embedded with the model Merge
+embeds new records with (U2); a case restored with another embedder is refused before anything is
+written.
+
 Every step that writes goes through Merge or ProposalMerge; this module only
 decides the order.
 """
@@ -31,6 +35,11 @@ from capture.store import CaptureStore
 from capture.supervisor import GapUpdate, Supervisor
 from core.handoff import dump_requests, parse_requests
 from core.render import render_records
+
+
+class EmbedderMismatch(ValueError):
+    """U2: the case's records were embedded with another model than the one Merge embeds new records
+    with, so Merge could not compare them (their vectors may not even be the same length)."""
 
 
 @dataclass
@@ -86,6 +95,7 @@ class CapturePipeline:
         kind = InputKind(kind)
         if kind not in (InputKind.document, InputKind.transcript):
             raise ValueError("ingest takes documents and transcripts; answers go through the question loop (`answer`)")
+        self.check_embedder(case_id)
         input_id = self.store.add_input(case_id, kind, text, source_path=source_path)
         result = self._extract_and_merge(case_id, input_id, kind, text, NOT_AN_ANSWER)
         result.gaps = self.supervisor.update_gaps(case_id, input_id)
@@ -111,6 +121,7 @@ class CapturePipeline:
         question = self.store.get_question(question_id)
         if question is None or question.case_id != case_id:
             raise ValueError(f"{question_id!r} is not a question in case {case_id!r}")
+        self.check_embedder(case_id)
         gap = self.store.get_gap(question.gap_id)
         input_id = self.store.add_input(case_id, InputKind.answer, text, source_path=source_path,
                                         question_id=question_id)
@@ -118,6 +129,16 @@ class CapturePipeline:
         self.supervisor.mark_answered(gap.gap_id, input_id)
         result.gaps = self.supervisor.update_gaps(case_id, input_id)
         return result
+
+    def check_embedder(self, case_id: str) -> None:
+        """Refuse, before anything is written, to merge into a case whose records were embedded with
+        another model (U2: e.g. a case restored with the offline test embedder)."""
+        stored, model = self.store.embedding_models(case_id), self.merge.embedder.model_name
+        if stored and stored != {model}:
+            raise EmbedderMismatch(
+                f"Case {case_id!r} holds records embedded with {', '.join(sorted(stored))}, and new records would "
+                f"be embedded with {model}, so Merge could not compare them. Add the new material as a new case, "
+                f"or use a capture database whose records were embedded with {model}.")
 
     def answer_context(self, question: Question) -> str:
         """What the extractor is told about the question an answer responds to."""
@@ -169,6 +190,7 @@ class CapturePipeline:
     def new_round(self, case_id: str) -> RoundResult:
         """Propose turning points (they become needs_confirmation gaps), re-run the gap rules,
         then write the next round of questions."""
+        self.check_embedder(case_id)  # the detector's proposals go through Merge
         result = RoundResult(case_id)
         result.turning_points = self.turning_points.run(case_id)
         result.gaps = self.supervisor.update_gaps(case_id)

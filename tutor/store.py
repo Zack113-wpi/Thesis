@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     case_id        TEXT NOT NULL,
     mode           TEXT NOT NULL,
     created_time   TEXT NOT NULL,
+    lesson_reviewed INTEGER CHECK (lesson_reviewed IN (0, 1)),  -- U2 (Q62); NULL for sessions from before
     CHECK ({_checks('learner_id', 'lesson_id', 'case_id', 'mode')})
 );
 
@@ -363,6 +364,17 @@ class TutorStore:
         self.conn = conn
         self._migrate_summary_reasons()
         self.conn.executescript(SCHEMA)
+        self._migrate_session_reviewed()
+
+    def _migrate_session_reviewed(self) -> None:
+        """U2 (Q62): a database made before 2026-12-18 has no `sessions.lesson_reviewed`. The column is
+        added at the end (where a new database has it too); the sessions already there keep NULL, which
+        reads as 'not recorded'."""
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(sessions)")}
+        if "lesson_reviewed" not in cols:
+            with self.conn:
+                self.conn.execute("ALTER TABLE sessions ADD COLUMN lesson_reviewed INTEGER "
+                                  "CHECK (lesson_reviewed IN (0, 1))")
 
     def _migrate_summary_reasons(self) -> None:
         """U1: a database made before 2026-12-18 refuses the summary reason 'frame_change'. Its
@@ -402,11 +414,15 @@ class TutorStore:
     # -- sessions and raw turns ------------------------------------------------
 
     def add_session(self, learner_id: str, lesson_id: str, lesson_version: int, case_id: str,
-                    mode: str) -> str:
+                    mode: str, lesson_reviewed: bool | None = None) -> str:
+        """`lesson_reviewed` (U2, Q62) records whether the lesson had been approved when the session
+        started, so a session run on an unreviewed lesson ('try before approving') can be told apart."""
         session_id = self.next_id("S")
+        reviewed = None if lesson_reviewed is None else int(lesson_reviewed)
         self.conn.execute(
-            "INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (session_id, learner_id, lesson_id, lesson_version, case_id, mode, now_iso()))
+            "INSERT INTO sessions (session_id, learner_id, lesson_id, lesson_version, case_id, mode, created_time, "
+            "lesson_reviewed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (session_id, learner_id, lesson_id, lesson_version, case_id, mode, now_iso(), reviewed))
         return session_id
 
     def session(self, session_id: str) -> sqlite3.Row:

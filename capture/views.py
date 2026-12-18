@@ -1,4 +1,5 @@
-"""Read-only views of a case for the CLI: show, gaps, trace and export.
+"""Read-only views of a case for the CLI and the workbench (U2): show, gaps, what an ingest, round or
+answer did, trace and export.
 
 Nothing here writes. `trace` follows one record back to the input it came
 from, the LLM call that proposed it (every attempt) and every Merge decision
@@ -80,6 +81,93 @@ def questions_text(store: CaptureStore, questions) -> str:
         lines.append(f"{q.question_id} (round {q.round}, rank {q.rank}; gap {gap.gap_id} {gap.rule.value}):")
         lines.append(f"    {q.text}")
     return "\n".join(lines) if lines else "(no questions)"
+
+
+# ---------------------------------------------------------------------------
+# What one ingest, round or answer did (U2: shared by the CLI and the workbench)
+# ---------------------------------------------------------------------------
+
+
+def gap_update_line(update) -> str:
+    return (f"Gaps: {len(update.opened)} opened, {len(update.resolved)} closed by this input, "
+            f"{len(update.still_firing)} already known.")
+
+
+def ingest_report(store: CaptureStore, case_id: str, result) -> str:
+    """After `CapturePipeline.ingest`: counts, gaps, the case summary and the timeline (new records marked)."""
+    summary = store.get_summary(case_id)
+    return "\n".join([
+        (f"Input {result.input_id}: {result.chunks} chunk(s), {len(result.created)} records created, "
+         f"{len(result.rejected)} rejected, {len(result.disputed)} marked disputed, "
+         f"{result.failed_chunks} chunk(s) failed extraction."),
+        gap_update_line(result.gaps),
+        "",
+        f"Case summary (version {summary.version if summary else 0}):",
+        summary.text if summary else "(none)",
+        "",
+        "Timeline:",
+        render_records(store.get_case_records(case_id), result.created, store.confirmed_record_ids(case_id)),
+    ])
+
+
+def round_report(store: CaptureStore, result, answer_hint: str = "") -> str:
+    """After `new_round` or `follow_up_round`: the turning-point detector, gaps and the questions written.
+    `answer_hint` is added when there are questions (the CLI's "Answer with: ..." line)."""
+    lines = []
+    tp = result.turning_points
+    if tp is None:
+        lines.append("Follow-up round from the novices' requests (no turning-point detector).")
+    elif tp.skipped != "none":
+        lines.append(f"Turning-point detector: skipped ({tp.skipped}).")
+    elif tp.failed:
+        lines.append("Turning-point detector: failed twice (see llm_calls).")
+    else:
+        lines.append(f"Turning-point detector: {len(tp.created)} proposed and stored as needs_confirmation"
+                     f"{' (' + ', '.join(tp.created) + ')' if tp.created else ''}, {len(tp.rejected)} rejected.")
+        lines += [f"    rejected ({rej.reason}): {rej.proposal['content']}" for rej in tp.rejected]
+    lines.append(gap_update_line(result.gaps))
+
+    run = result.questions
+    if run.skipped != "none":
+        lines.append(f"\nNo questions: {run.skipped}.")
+    elif run.failed:
+        lines.append("\nQuestion writer failed twice (see llm_calls); no questions this round.")
+    else:
+        rnd = run.round
+        lines.append(f"\nRound {rnd.round}: {len(rnd.questions)} question(s).\n")
+        lines.append(questions_text(store, rnd.questions))
+        if rnd.flags:
+            lines.append("\nRecords flagged as too vague:")
+            lines += [f"    {f.record_id}: {f.reason}" for f in rnd.flags]
+        if rnd.rejected:
+            lines.append("\nProposals dropped by the checks:")
+            lines += [f"    {rej.reason}: {rej.proposal}" for rej in rnd.rejected]
+        if rnd.questions and answer_hint:
+            lines.append(f"\n{answer_hint}")
+    return "\n".join(lines)
+
+
+def answer_report(store: CaptureStore, question, result) -> str:
+    """After `CapturePipeline.answer`: counts, the gap's new state, expert verdicts and the new records."""
+    gap = store.get_gap(question.gap_id)
+    lines = [
+        (f"Input {result.input_id} answers {question.question_id}: {len(result.created)} records created, "
+         f"{len(result.rejected)} rejected, {len(result.disputed)} marked disputed, "
+         f"{result.failed_chunks} chunk(s) failed extraction."),
+        f"Gap {gap.gap_id} ({gap.rule.value}) is now {gap.state.value}.",
+    ]
+    for c in result.confirmations:
+        outcome = c.get("applied") or f"dropped: {c['dropped']}"
+        lines.append(f"Expert verdict on {c['record_id']}: {c['verdict']} ({outcome}).")
+    lines.append(gap_update_line(result.gaps))
+    records = store.get_case_records(question.case_id)
+    new = [r for r in records if r.record_id in set(result.created)]
+    if new:
+        lines.append("\nNew records (numbered by timeline position):")
+        position = {r.record_id: i for i, r in enumerate(records, start=1)}
+        confirmed = store.confirmed_record_ids(question.case_id)
+        lines += [render_record(position[r.record_id], r, confirmed=r.record_id in confirmed) for r in new]
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------

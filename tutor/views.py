@@ -35,8 +35,10 @@ def _indent(text: str, prefix: str = "    ") -> str:
 
 def session_header(store: TutorStore, session_id: str) -> str:
     row = store.session(session_id)
+    note = " · UNREVIEWED lesson" if row["lesson_reviewed"] == 0 else ""
     return (f"Session {session_id} · learner {row['learner_id']} · lesson {row['lesson_id']} "
-            f"v{row['lesson_version']} · case {row['case_id']} · mode {row['mode']} · started {row['created_time']}")
+            f"v{row['lesson_version']}{note} · case {row['case_id']} · mode {row['mode']} · "
+            f"started {row['created_time']}")
 
 
 # ---------------------------------------------------------------------------

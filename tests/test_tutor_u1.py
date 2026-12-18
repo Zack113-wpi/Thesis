@@ -300,7 +300,8 @@ def _old_schema() -> str:
     old = SCHEMA.replace("CHECK (reason IN ('every_n_turns', 'stage_change', 'frame_change'))",
                          "CHECK (reason IN ('every_n_turns', 'stage_change'))")
     assert old != SCHEMA
-    return old
+    reviewed = next(line for line in old.splitlines() if line.strip().startswith("lesson_reviewed"))
+    return old.replace(reviewed + "\n", "")  # and no sessions.lesson_reviewed (U2)
 
 
 def test_an_old_database_takes_the_new_summary_reason(tmp_path):

@@ -1,6 +1,6 @@
 """Command-line interface for the capture agent.
 
-    capture ingest <file> --case <id> --kind document|transcript
+    capture ingest <file> --case <id> --kind document|transcript   (.txt, .md, .pdf or .docx; U2)
     capture questions --case <id> [--new-round] [--requests-only]
     capture answer --case <id> --question <qid> "<text>"   (or --file <path>)
     capture requests --case <id> --file <requests.json>   (P4: the novices' "not recorded" requests)
@@ -24,11 +24,22 @@ from pathlib import Path
 import typer
 from pydantic import ValidationError
 
+from capture.documents import DocumentError, read_document
 from capture.fixtures import CaseFileError, load_case_file, load_case_set
+from capture.pipeline import EmbedderMismatch
 from capture.runtime import CaptureApp, build_capture
-from capture.views import export_case, gaps_text, questions_text, show_text, trace_text
+from capture.views import (
+    answer_report,
+    export_case,
+    gap_update_line,
+    gaps_text,
+    ingest_report,
+    questions_text,
+    round_report,
+    show_text,
+    trace_text,
+)
 from core.costs import cost_report, format_cost_report
-from core.render import render_record, render_records
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Capture engineering expertise from experts.")
 
@@ -55,11 +66,6 @@ def _fail(message: str) -> None:
     raise typer.Exit(code=1)
 
 
-def _gap_update_line(update) -> str:
-    return (f"Gaps: {len(update.opened)} opened, {len(update.resolved)} closed by this input, "
-            f"{len(update.still_firing)} already known.")
-
-
 def _cost(capture: CaptureApp, input_id: str | None = None, after_call_id: int | None = None) -> str:
     return format_cost_report(cost_report(capture.store.conn, capture.models, input_id=input_id,
                                           after_call_id=after_call_id))
@@ -76,24 +82,23 @@ def main() -> None:
 
 @app.command()
 def ingest(
-    file: Path = typer.Argument(..., exists=True, dir_okay=False, help="Text or Markdown file to ingest."),
+    file: Path = typer.Argument(..., exists=True, dir_okay=False,
+                                help="Text, Markdown, PDF or Word (.docx) file to ingest (U2: only the text is kept)."),
     case: str = typer.Option(..., "--case", help="Case ID the input belongs to."),
     kind: IngestKind = typer.Option(IngestKind.document, "--kind"),
     db: str = DB_OPTION,
 ) -> None:
     """Extract records from a document or interview transcript and merge them into a case."""
+    try:
+        text = read_document(file)
+    except DocumentError as e:
+        _fail(str(e))
     capture = _build(db)
-    result = capture.pipeline.ingest(case, file.read_text(encoding="utf-8"), kind.value, source_path=str(file))
-    store = capture.store
-    typer.echo(f"Input {result.input_id}: {result.chunks} chunk(s), {len(result.created)} records created, "
-               f"{len(result.rejected)} rejected, {len(result.disputed)} marked disputed, "
-               f"{result.failed_chunks} chunk(s) failed extraction.")
-    typer.echo(_gap_update_line(result.gaps))
-    summary = store.get_summary(case)
-    typer.echo(f"\nCase summary (version {summary.version if summary else 0}):")
-    typer.echo(summary.text if summary else "(none)")
-    typer.echo("\nTimeline:")
-    typer.echo(render_records(store.get_case_records(case), result.created, store.confirmed_record_ids(case)))
+    try:
+        result = capture.pipeline.ingest(case, text, kind.value, source_path=str(file))
+    except EmbedderMismatch as e:
+        _fail(str(e))
+    typer.echo(ingest_report(capture.store, case, result))
     typer.echo("\nCost of this input:")
     typer.echo(_cost(capture, input_id=result.input_id))
 
@@ -118,40 +123,12 @@ def questions(
         return
 
     start = _last_call_id(capture)
-    result = capture.pipeline.follow_up_round(case) if requests_only else capture.pipeline.new_round(case)
-    tp = result.turning_points
-    if tp is None:
-        typer.echo("Follow-up round from the novices' requests (no turning-point detector).")
-    elif tp.skipped != "none":
-        typer.echo(f"Turning-point detector: skipped ({tp.skipped}).")
-    elif tp.failed:
-        typer.echo("Turning-point detector: failed twice (see llm_calls).")
-    else:
-        typer.echo(f"Turning-point detector: {len(tp.created)} proposed and stored as needs_confirmation"
-                   f"{' (' + ', '.join(tp.created) + ')' if tp.created else ''}, {len(tp.rejected)} rejected.")
-        for rej in tp.rejected:
-            typer.echo(f"    rejected ({rej.reason}): {rej.proposal['content']}")
-    typer.echo(_gap_update_line(result.gaps))
-
-    run = result.questions
-    if run.skipped != "none":
-        typer.echo(f"\nNo questions: {run.skipped}.")
-    elif run.failed:
-        typer.echo("\nQuestion writer failed twice (see llm_calls); no questions this round.")
-    else:
-        rnd = run.round
-        typer.echo(f"\nRound {rnd.round}: {len(rnd.questions)} question(s).\n")
-        typer.echo(questions_text(capture.store, rnd.questions))
-        if rnd.flags:
-            typer.echo("\nRecords flagged as too vague:")
-            for f in rnd.flags:
-                typer.echo(f"    {f.record_id}: {f.reason}")
-        if rnd.rejected:
-            typer.echo("\nProposals dropped by the checks:")
-            for rej in rnd.rejected:
-                typer.echo(f"    {rej.reason}: {rej.proposal}")
-        if rnd.questions:
-            typer.echo(f"\nAnswer with: capture answer --case {case} --question <id> \"<answer>\"")
+    try:
+        result = capture.pipeline.follow_up_round(case) if requests_only else capture.pipeline.new_round(case)
+    except EmbedderMismatch as e:
+        _fail(str(e))
+    typer.echo(round_report(capture.store, result,
+                            f"Answer with: capture answer --case {case} --question <id> \"<answer>\""))
     typer.echo("\nCost of this round:")
     typer.echo(_cost(capture, after_call_id=start))
 
@@ -177,24 +154,11 @@ def answer(
         _fail(f"{question!r} is not a question in case {case!r}.")
     if store.answer_inputs(question):
         typer.echo(f"Note: {question} already has an answer; this one is added to it.")
-    result = capture.pipeline.answer(case, question, body, source_path=str(file) if file else "none")
-    gap = store.get_gap(q.gap_id)
-    typer.echo(f"Input {result.input_id} answers {question}: {len(result.created)} records created, "
-               f"{len(result.rejected)} rejected, {len(result.disputed)} marked disputed, "
-               f"{result.failed_chunks} chunk(s) failed extraction.")
-    typer.echo(f"Gap {gap.gap_id} ({gap.rule.value}) is now {gap.state.value}.")
-    for c in result.confirmations:
-        outcome = c.get("applied") or f"dropped: {c['dropped']}"
-        typer.echo(f"Expert verdict on {c['record_id']}: {c['verdict']} ({outcome}).")
-    typer.echo(_gap_update_line(result.gaps))
-    records = store.get_case_records(case)
-    new = [r for r in records if r.record_id in set(result.created)]
-    if new:
-        typer.echo("\nNew records (numbered by timeline position):")
-        position = {r.record_id: i for i, r in enumerate(records, start=1)}
-        confirmed = store.confirmed_record_ids(case)
-        for r in new:
-            typer.echo(render_record(position[r.record_id], r, confirmed=r.record_id in confirmed))
+    try:
+        result = capture.pipeline.answer(case, question, body, source_path=str(file) if file else "none")
+    except EmbedderMismatch as e:
+        _fail(str(e))
+    typer.echo(answer_report(store, q, result))
     typer.echo("\nCost of this answer:")
     typer.echo(_cost(capture, input_id=result.input_id))
 
@@ -216,7 +180,7 @@ def requests(
     except ValueError as e:
         _fail(str(e))
     typer.echo(f"Input {result.input_id}: {result.groups} request group(s), {result.requests} request(s).")
-    typer.echo(_gap_update_line(result.gaps))
+    typer.echo(gap_update_line(result.gaps))
     for gap in (capture.store.get_gap(g) for g in result.gaps.opened):
         typer.echo(f"  {gap.gap_id} [{','.join(gap.record_ids) or 'case'}] {gap.description}")
     typer.echo(f"\nAsk them with: capture questions --case {case} --new-round --requests-only")

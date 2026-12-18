@@ -75,13 +75,35 @@ tutor trace --session S1 --tutor-db data/db/demo_tutor.db
 - `state` shows the learner state, the memory view and the open items.
 - `trace` shows each turn: the classifier's labels, the records written, the policy rule that fired, the gate's context and the leak checks.
 
+## The workbench (in your browser)
+
+The workbench puts capture, lessons and the tutor on three pages, so you can go back and forth between them. It does what the commands below do, through the same code, and writes to the same databases.
+
+```bash
+workbench
+```
+
+- It opens at http://localhost:8501 (if no browser opens, go there yourself). Stop it with Ctrl+C in the terminal.
+- It needs the `ui` extra, which `pip install -e ".[dev]"` includes. For the workbench alone: `pip install -e ".[ui]"`.
+- **Your own files:** the workbench starts with the databases and lessons folder in `config/`. To use others, give them when you start it, or change them under **Files** in the sidebar. For example, the p4 copy you made:
+
+  ```bash
+  workbench --capture-db data/db/p4_capture.db --tutor-db data/db/my_tutor.db --lessons-dir data/cases/pump_low_flow/p4_e2e
+  ```
+
+- **Capture page:** pick a case or start a new one. **Add text or a document** takes pasted text or a file (.txt, .md, .pdf or .docx; only the text is kept, so a scanned PDF has nothing to give). **Questions for the expert** writes the next round of questions and has a box to answer each one. **Case** and **Gaps** show the timeline, summary and gaps; **Costs** shows what the case's calls cost.
+- **Lesson page:** compile a case into a lesson, then read its review sheet and its compile report (the flags and the sentences close to held-back records) and press **Approve**. Compiling over an existing lesson makes the next version and keeps the old file in `lesson_v<n>/`.
+- **Tutor page:** pick a lesson, a learner ID and a mode, and start a chat. **Reset chat** starts the lesson again in a new session; the old one stays in the tutor database. **Details** shows what the tutor decided each turn (the rule, the moves, how your message was read). Only approved lessons are listed unless **Try before approving** is on; a session on an unapproved lesson is marked as such in the tutor database.
+- **One database case can't take new material:** the pump case in a `p4_capture.db` made from the p4 snapshot was embedded with the offline test embedder, so adding to it is refused with a message. Add new material as a new case.
+- It listens on your computer only. Anyone who can open it can spend your API key.
+
 ## Capture: from an expert to a case
 
 The capture database is `data/db/capture.db` unless you pass `--db`.
 
 | Step | Command |
 | --- | --- |
-| 1. Read in the expert's account (`--kind transcript` for an interview) | `capture ingest <file> --case <id> --kind document` |
+| 1. Read in the expert's account: a .txt, .md, .pdf or .docx file (`--kind transcript` for an interview) | `capture ingest <file> --case <id> --kind document` |
 | 2. Get the questions waiting for the expert, or a new round | `capture questions --case <id>` |
 | 3. Record each answer | `capture answer --case <id> --question <qid> "<answer>"` (or `--file <path>`) |
 | 4. Repeat 2 and 3 for as many rounds as needed | |

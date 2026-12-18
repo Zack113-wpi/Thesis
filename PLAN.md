@@ -38,6 +38,7 @@ Progress:
 - **P4 done 2026-12-18:** v3 reviewed on your word (T8's two edits repeated: the throttle test held back, R24–R26 in the flow check), approved, and set 3 run. "Not recorded" requests fell from 23 to 7, and 16 check requests drew on the follow-up's bearing records. But fewer novices reached the turning point unprompted: 5 unprompted, 3 with help and 2 missed, against 9 and 1 in set 2. The 5 others never asked for the valve check, and 4 of them followed the bearing checks first. Whether that holds is for P6's repeat runs. Approved v3 and the case export kept in `data/cases/pump_low_flow/p4_e2e/`. 643 offline tests, 23 of them new. Report: `reports/p4_2026-12-18.md` §7; combined report `reports/p4_2026-12-18_e2e.md`. Live cost $1.16 in all.
 - **Your own session, 2026-12-18:** you ran the tutor on v3 from the command prompt. It turned your concept question ("what is broad-band noise?") into a hint, answered a trend question by repeating one reading, and kept asking about an explanation you had dropped. You also asked for a way to go back and forth between capture and the tutor. Q59–Q62 raised and decided 2026-12-18: the recommendations (Q59 a: explain concept questions from general knowledge; Q60: a Streamlit workbench; Q61: txt, md, pdf and docx uploads; Q62: an Approve button and a "try before approving" switch). New items before P5: U1 (the tutor fixes), then U2 (the workbench); "CLI only" no longer holds, and the CLI stays.
 - **U1 done 2026-12-18:** the tutor fixes. Concept questions get an `explain_concept` move (Q59 a), a question on a hint turn is acknowledged, a trend request gets the one reading and "the rest is not recorded", and the summary follows a dropped or revised explanation. Your messages replayed twice; a simulated set on v3 (set 4): 8 unprompted, 1 with help, 1 missed (set 3: 5, 3, 2), no draft blocked, the leak audit 0 of 104. The set showed the first partial-result rule firing wrongly; it was tightened and checked on the set's 38 matcher calls. 678 offline tests, 35 of them new. Report: `reports/u1_2026-12-18.md`. Live cost ≈ $1.01.
+- **U2 done 2026-12-18:** the workbench (`workbench`, Streamlit): Capture, Lesson and Tutor pages on the same code as the CLI. Uploads of .txt, .md, .pdf and .docx (also for `capture ingest`); Approve on the Lesson page with the review sheet and compile report; Reset chat and a "try before approving" switch, with sessions recording whether their lesson was reviewed (Q62). Found while testing it live: a case restored with the offline test embedder (your `p4_capture.db`) crashed Merge when new material was added; ingest, answer and round now refuse such a case with a message. Q63 (rebuilding that database with real embeddings) is open. 717 offline tests, 39 of them new. Report: `reports/u2_2026-12-18.md`. Live cost ≈ $0.10.
 Deadline: 2027-05-01.
 
 ---
@@ -63,7 +64,7 @@ Deadline: 2027-05-01.
 ## 2. Layout
 
 ```
-pyproject.toml          deps + console scripts `capture` and `tutor`
+pyproject.toml          deps + console scripts `capture`, `tutor`, `e2e` and `workbench`; extra `ui` (U2)
 .env.example            OPENAI_API_KEY=
 PLAN.md  RETRIEVAL.md
 config/
@@ -89,7 +90,8 @@ capture/
   specialists.py        turning-point detector, question writer, case linker (LLM calls)
   proposals.py          checks and writes questions, vague-record flags and links (code)
   pipeline.py           ingest / question round / answer orchestration
-  views.py              read-only show, gaps, trace and export for the CLI
+  documents.py          text from .txt, .md, .pdf and .docx files (U2)
+  views.py              read-only show, gaps, trace and export; what an ingest, round or answer did (U2)
   fixtures.py           load a hand-built case file through Merge (`capture load-case`), or a case set with its
                         cross-case links (`capture load-case-set`, T7)
   retrieval.py          read-only API for the tutor
@@ -119,6 +121,8 @@ tutor/
   sequencer.py          case sequencer: course file, concepts, anchor, plan, remedial picks (`tutor next`, T7)
   sim_course_report.py  multi-session simulation report (`tutor sim-course-report`, T7)
   session.py (turn loop)  cli.py
+workbench/              U2: the Streamlit workbench. service.py (one worker thread owns the databases and the chat),
+                        app.py (the Capture, Lesson and Tutor pages), cli.py (the `workbench` launcher)
 prompts/capture/*.md  prompts/tutor/*.md  (tutor/sim_novice.md and tutor/sim_personas.md: the T5 personas;
                       tutor/lesson_compiler_{texts,terms,stage}.md: the T6 compiler's three calls)
 prompts/harness/*.md    the C6 harness's passage selector (measuring instrument, not an agent)
@@ -1060,6 +1064,8 @@ Recommendation: (a). Risk: a definition can point toward the answer; the "no cau
 
 **Q62. Must a lesson be approved before you can chat with it? Decided: an Approve button** (runs the structural checks) **and a "try before approving" switch;** sessions on an unapproved lesson are marked in the database and kept out of the thesis numbers. The alternative: approval required every time.
 
+**Q63. Your `p4_capture.db` can't take new material for the pump case. How should it be rebuilt? Open (raised at U2).** It was restored from the p4 snapshot with the offline test embedder, and new records are embedded with the real model; the two can't be compared, so ingest, answer and round refuse the case. (a) A `capture restore-export <export.json> --db <new.db>` command that writes the snapshot's rows as they were, with real embeddings (an exception to "only Merge writes the capture database": it restores what Merge wrote, adds nothing). (b) A one-off rebuild with the test helper and the real embedder, nothing committed. (c) Leave it: add new material as a new case. Recommended: (a).
+
 ## 10. Smaller choices I made (say if you want any changed)
 
 - **IDs:** `R`/`I`/`G`/`Q` + number, global across cases. Novice records use `N` + number.
@@ -1427,3 +1433,11 @@ Added after P4 (U1, from your own session; Q59 a decided 2026-12-18):
 - **U1, an up-to-date frame:** the summarizer also runs on a turn that states, revises or drops a hypothesis (`summarize_on_frame_change`, before the reply); the memory view puts the current frame first and labels the summary as possibly older; the responder's prompt says the current frame wins and a dropped explanation is never called theirs. A check result given again is marked for the summarizer as the same result, not a new reading. The summaries table accepts the reason `frame_change`; an older `tutor.db` is migrated when it is opened (rows kept, triggers made again).
 - **U1, the frame prompt:** `prompt_frame` now spells out each missing part; "commitment" asks the novice to say they hold their explanation for now. In a live replay a bare "commitment" was read as "commit to a check".
 - **U1, the classifier prompt changed,** so P3's replay script refuses runs logged before U1 (by design: it stops when the prompt differs).
+
+Added after U1 (U2, the workbench; Q60–Q62 decided 2026-12-18):
+
+- **U2, the workbench (Q60):** `workbench/` and the console script `workbench`. The launcher runs `streamlit run workbench/app.py`, passes `--capture-db`, `--tutor-db` and `--lessons-dir` to the pages, binds to localhost unless given another `--server.address`, and turns off Streamlit's usage statistics and its Deploy button. `workbench/service.py` holds one `Workbench` per browser tab, with one worker thread that makes and uses every database connection, LLM client and tutor session (Streamlit reruns the page in new threads, sqlite refuses a connection from another thread, and a tutor session can't be rebuilt from the database). The pages get plain text and data back. Capture page: ingest, a round of questions (or a P4 follow-up round), answers, the case, gaps and costs. Lesson page: compile (over an existing lesson: the next version, the old file kept as `lesson_v<n>/<lesson>.json` with its report), the review sheet, the compile report and Approve. Tutor page: lesson, learner, mode and fading; the chat; Reset chat (a new session, the old one kept as it is); Details (rule, moves, phase, stage, hint level, the classifier's reading). A message the classifier can't read is noted and changes nothing, as in `tutor run`.
+- **U2, documents (Q61):** `capture/documents.py` reads .txt and .md (UTF-8, or UTF-16 with a byte-order mark), .pdf (pypdf: page text; a scanned PDF is refused as having no text) and .docx (python-docx: paragraphs, then table rows). `capture ingest` uses it too; the text it stores is now stripped, with line endings made `\n`. pypdf, python-docx and streamlit are the `ui` extra, which `dev` includes.
+- **U2, sessions on unreviewed lessons (Q62):** `sessions.lesson_reviewed` (1, 0, or empty for sessions from before U2), set from the lesson when a session starts, from the CLI, the simulations or the workbench. An older `tutor.db` gets the column when it is opened. `tutor state` and `tutor trace` say "UNREVIEWED lesson" in the header. The reports don't filter on it yet; an analysis can.
+- **U2, a case embedded with another model:** `CapturePipeline.check_embedder` refuses ingest, answer and a round of questions for a case whose records were embedded with another model than the one Merge uses, before anything is written (`EmbedderMismatch`; the CLI and the workbench show its message). Before, Merge crashed on vectors of different lengths once the input row was stored.
+- **U2, shared result text:** the capture CLI's ingest, round and answer output moved to `capture/views.py` (`ingest_report`, `round_report`, `answer_report`), unchanged, so the workbench shows the same text.

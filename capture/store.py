@@ -380,6 +380,11 @@ class CaptureStore:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def embedding_models(self, case_id: str) -> set[str]:
+        """The embedding models this case's records were embedded with (U2)."""
+        rows = self.conn.execute("SELECT DISTINCT embedding_model FROM records WHERE case_id = ?", (case_id,))
+        return {r["embedding_model"] for r in rows}
+
     def get_embeddings(self, case_id: str, item_type: str | None = None) -> tuple[list[str], np.ndarray]:
         """Record IDs and their embeddings for a case (optionally one item type)."""
         sql = "SELECT record_id, embedding FROM records WHERE case_id = ?"
